@@ -1,0 +1,11 @@
+[build]
+  command = "node scripts/generate-environment.mjs && npx ng build --configuration production"
+  publish = "dist/Movie-App/browser"
+
+[build.environment]
+  NODE_VERSION = "22"
+
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
