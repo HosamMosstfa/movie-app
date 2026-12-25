@@ -1,97 +1,71 @@
-import { Component, Input } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import { Component, Input, inject } from '@angular/core';
+import { LanguageService } from '../../shared/language.service';
 
 @Component({
   selector: 'app-loading-spinner',
-  imports: [CommonModule],
   template: `
-    <div class="loading-container" *ngIf="isLoading">
-      <div class="spinner-wrapper">
-        <div class="spinner">
-          <div class="bounce1"></div>
-          <div class="bounce2"></div>
-          <div class="bounce3"></div>
+    @if (isLoading) {
+      <div class="loading-overlay" role="status" aria-live="polite">
+        <div class="loading-card">
+          <span class="loading-ring" aria-hidden="true"></span>
+          <p class="loading-text">{{ message || i18n.t('loading') }}</p>
         </div>
-        <p class="loading-text">{{ message }}</p>
       </div>
-    </div>
+    }
   `,
-  styles: [`
-    .loading-container {
-      position: fixed;
-      top: 0;
-      left: 0;
-      width: 100%;
-      height: 100%;
-      background: rgba(0, 0, 0, 0.7);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      z-index: 9998;
-      backdrop-filter: blur(4px);
-    }
-
-    .spinner-wrapper {
-      text-align: center;
-      background: white;
-      padding: 40px;
-      border-radius: 12px;
-      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.2);
-    }
-
-    .spinner {
-      margin: 20px auto;
-      width: 100px;
-      text-align: center;
-    }
-
-    .spinner > div {
-      width: 12px;
-      height: 12px;
-      background-color: #667eea;
-      border-radius: 100%;
-      display: inline-block;
-      animation: sk-bouncedelay 1.4s infinite ease-in-out both;
-      margin: 0 4px;
-    }
-
-    .spinner .bounce1 {
-      animation-delay: -0.32s;
-    }
-
-    .spinner .bounce2 {
-      animation-delay: -0.16s;
-    }
-
-    @keyframes sk-bouncedelay {
-      0%, 80%, 100% {
-        transform: scale(0);
-        opacity: 0.5;
+  styles: [
+    `
+      .loading-overlay {
+        position: fixed;
+        inset: 0;
+        z-index: 1500;
+        display: grid;
+        place-items: center;
+        padding: 20px;
+        background: color-mix(in srgb, var(--bg) 72%, transparent);
+        -webkit-backdrop-filter: blur(6px);
+        backdrop-filter: blur(6px);
       }
-      40% {
-        transform: scale(1);
-        opacity: 1;
+
+      .loading-card {
+        display: grid;
+        justify-items: center;
+        gap: 16px;
+        min-width: min(240px, 100%);
+        padding: 32px 36px;
+        border: 1px solid var(--line);
+        border-radius: var(--radius);
+        background: var(--surface);
+        box-shadow: var(--shadow);
+        text-align: center;
       }
-    }
 
-    .loading-text {
-      margin-top: 20px;
-      color: #333;
-      font-weight: 500;
-      font-size: 14px;
-    }
+      .loading-ring {
+        width: 42px;
+        height: 42px;
+        border: 3px solid var(--line);
+        border-top-color: var(--accent);
+        border-radius: 50%;
+        animation: loading-spin 0.75s linear infinite;
+      }
 
-    :host-context([data-theme="dark"]) .spinner-wrapper {
-      background: #2a2a2a;
-      color: #f0f0f0;
-    }
+      .loading-text {
+        margin: 0;
+        color: var(--muted);
+        font-weight: 650;
+      }
 
-    :host-context([data-theme="dark"]) .loading-text {
-      color: #f0f0f0;
-    }
-  `]
+      @keyframes loading-spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+    `,
+  ],
 })
 export class LoadingSpinnerComponent {
-  @Input() isLoading: boolean = false;
-  @Input() message: string = 'جاري التحميل...';
+  public i18n = inject(LanguageService);
+  @Input() isLoading = false;
+  /** Optional override; when omitted the translated loading message is shown. */
+  @Input() message?: string;
 }

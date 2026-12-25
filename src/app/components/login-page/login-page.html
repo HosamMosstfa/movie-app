@@ -1,175 +1,234 @@
-<div class="body d-flex align-items-center justify-content-center vh-100">
-  <div class="card shadow-lg p-4 login-card">
-    <h2 class="text-center mb-4 fw-bold title">Login</h2>
-
-    <form #loginForm="ngForm" (ngSubmit)="submitLogin()">
-
-      <!-- Email -->
-      <div class="mb-3">
-        <label for="email" class="form-label fw-semibold">Email Address</label>
-        <input
-          type="email"
-          autocomplete="off"
-          id="email"
-          name="email"
-          class="form-control form-input"
-          required
-          [(ngModel)]="emailAddress"
-          #email="ngModel"
-          pattern="^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$"
-          (keyup.enter)="submitLogin()"
-        />
-        @if (email.touched && email.invalid) {
-          @if (email?.errors?.['required']) {
-            <div class="text-danger mt-1"><small>Email is required.</small></div>
-          }
-          @else if (email?.errors?.['pattern']) {
-            <div class="text-danger mt-1"><small>Invalid email format.</small></div>
-          }
-        }
-      </div>
-
-      <!-- Password -->
-      <div class="mb-3">
-        <label for="password" class="form-label fw-semibold">Password</label>
-        <input
-          type="password"
-          autocomplete="new-password"
-          id="password"
-          name="password"
-          class="form-control form-input"
-          required
-          [(ngModel)]="Password"
-          #password="ngModel"
-          pattern="^(?=.*[0-9])(?=.*[a-z])(?=.*[A-Z])(?=.*[@#$%^&+=])(?=\S+$).{8,20}$"
-          (keyup.enter)="submitLogin()"
-        />
-@if (password.touched && password.invalid) {
-  @if (password?.errors?.['required']) {
-    <div class="text-danger mt-1"><small>Password is required.</small></div>
-  }
-  @else if (password?.errors?.['pattern']) {
-    <div class="text-danger mt-1">
-      <small>Password must be 8-20 characters, include uppercase, lowercase, number & special char.</small>
+<div class="auth-page">
+  <aside class="auth-aside">
+    <a class="auth-brand" routerLink="/home">
+      <app-icon name="film" />
+      <span>{{ i18n.t('appName') }}</span>
+    </a>
+    <div class="auth-aside-copy">
+      <h2>{{ i18n.t('authSideTitle') }}</h2>
+      <p>{{ i18n.t('authSideText') }}</p>
+      <ul class="auth-points">
+        <li><app-icon name="heart"></app-icon>{{ i18n.t('authPointWishlist') }}</li>
+        <li><app-icon name="globe"></app-icon>{{ i18n.t('authPointLanguage') }}</li>
+        <li><app-icon name="moon"></app-icon>{{ i18n.t('authPointTheme') }}</li>
+      </ul>
     </div>
-  }
-}
+  </aside>
 
+  <div class="auth-main">
+    <div class="auth-tools">
+      <a class="auth-mobile-brand" routerLink="/home">
+        <app-icon name="film" />
+        <span>{{ i18n.t('appName') }}</span>
+      </a>
+      <div class="segmented" role="group" [attr.aria-label]="i18n.t('language')">
+        <button
+          type="button"
+          [attr.aria-pressed]="i18n.current() === 'en'"
+          (click)="setLanguage('en')"
+        >
+          {{ i18n.t('english') }}
+        </button>
+        <button
+          type="button"
+          [attr.aria-pressed]="i18n.current() === 'ar'"
+          (click)="setLanguage('ar')"
+        >
+          {{ i18n.t('arabic') }}
+        </button>
       </div>
-
-      <!-- Submit -->
       <button
-        type="submit"
-        class="btn btn-primary w-100 submit-btn"
-        [disabled]="loginForm.invalid"
+        type="button"
+        class="icon-btn"
+        [attr.aria-label]="i18n.t(theme.isDark() ? 'switchToLight' : 'switchToDark')"
+        (click)="toggleTheme()"
       >
-        Login
+        <app-icon [name]="theme.isDark() ? 'sun' : 'moon'" />
       </button>
-    </form>
-
-    <!-- Forgot Password -->
-    <div class="d-flex justify-content-end mt-2">
-      <button type="button"
-        class="btn btn-link text-primary fw-bold text-decoration-none"
-        (click)="openForgotPasswordModal()">
-  Forgot Password?
-</button>
-
     </div>
 
+    <div class="auth-card">
+      <h1>{{ i18n.t('loginTitle') }}</h1>
+      <p class="auth-subtitle">{{ i18n.t('loginSubtitle') }}</p>
 
-    <!-- Register link -->
-    <div class="text-center mt-3">
-      Don't have an account?
-      <button (click)="navigateToRegister()" class="btn btn-link text-primary fw-bold text-decoration-none">
-        Register
-      </button>
+      <form #loginForm="ngForm" (ngSubmit)="submitLogin()" novalidate>
+        <div class="field">
+          <label for="login-email">{{ i18n.t('emailAddress') }}</label>
+          <input
+            class="input"
+            type="email"
+            id="login-email"
+            name="email"
+            dir="ltr"
+            autocomplete="email"
+            [placeholder]="i18n.t('emailPlaceholder')"
+            required
+            pattern="^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$"
+            [(ngModel)]="emailAddress"
+            #email="ngModel"
+            [attr.aria-invalid]="email.touched && email.invalid ? true : null"
+            [attr.aria-describedby]="
+              email.touched && email.invalid ? 'login-email-error' : null
+            "
+          />
+          @if (email.touched && email.invalid) {
+            <p class="field-error" id="login-email-error">
+              {{ i18n.t(email.errors?.['required'] ? 'emailRequired' : 'emailInvalid') }}
+            </p>
+          }
+        </div>
+
+        <div class="field">
+          <label for="login-password">{{ i18n.t('password') }}</label>
+          <input
+            class="input"
+            type="password"
+            id="login-password"
+            name="password"
+            autocomplete="current-password"
+            required
+            minlength="6"
+            [(ngModel)]="Password"
+            #password="ngModel"
+            [attr.aria-invalid]="password.touched && password.invalid ? true : null"
+            [attr.aria-describedby]="
+              password.touched && password.invalid ? 'login-password-error' : null
+            "
+          />
+          @if (password.touched && password.invalid) {
+            <p class="field-error" id="login-password-error">
+              {{ i18n.t(password.errors?.['required'] ? 'passwordRequired' : 'passwordMin') }}
+            </p>
+          }
+        </div>
+
+        <div class="forgot-row">
+          <button type="button" class="btn btn-ghost btn-sm" (click)="openForgotPasswordModal()">
+            {{ i18n.t('forgotPassword') }}
+          </button>
+        </div>
+
+        <button
+          type="submit"
+          class="btn submit-btn"
+          [disabled]="loginForm.invalid || isSubmitting"
+          [attr.aria-busy]="isSubmitting ? true : null"
+        >
+          @if (isSubmitting) {
+            <span class="spinner" aria-hidden="true"></span>
+            {{ i18n.t('loggingIn') }}
+          } @else {
+            {{ i18n.t('login') }}
+          }
+        </button>
+      </form>
+
+      <p class="auth-switch">
+        {{ i18n.t('noAccount') }}
+        <button type="button" (click)="navigateToRegister()">{{ i18n.t('register') }}</button>
+      </p>
     </div>
   </div>
 
-  <!-- Email Verification Modal -->
-  <div class="modal fade" id="verifyModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
-      <div class="modal-content rounded-4 shadow">
-
-        <div class="modal-header">
-          <h5 class="modal-title fw-bold">Email Verification Required</h5>
-          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-        </div>
-
-      
-        <div class="modal-footer">
-          <button type="button" class="btn btn-primary rounded-pill px-4"
-                  (click)="resendVerification()">
-            Resend Email
-          </button>
-
-          <button type="button" class="btn btn-secondary rounded-pill px-4"
-                  data-bs-dismiss="modal">
-            Close
-          </button>
-        </div>
-
-      </div>
-    </div>
-  </div>
-
-<!-- ====================== FORGOT PASSWORD MODAL ====================== -->
-<div class="modal fade" id="forgotPasswordModal" tabindex="-1" aria-hidden="true">
-  <div class="modal-dialog modal-dialog-centered">
-    <div class="modal-content rounded-4 shadow">
-
-      <div class="modal-header">
-        <h5 class="modal-title fw-bold">Reset Your Password</h5>
-        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-      </div>
-
-      <div class="modal-body">
-        <p class="mb-2">
-          Enter your email address and we will send you a password reset link.
-        </p>
-
-        <input
-          type="email"
-          id="resetEmail"
-          class="form-control form-input"
-          placeholder="Enter your email"
-          required
-          [(ngModel)]="emailReset"
-          #emailR="ngModel"
-          pattern="^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$"
-        />
-
-        @if (emailR.touched && emailR.invalid) {
-          @if (emailR?.errors?.['required']) {
-            <div class="text-danger mt-1"><small>Email is required.</small></div>
-          }
-          @else if (emailR?.errors?.['pattern']) {
-            <div class="text-danger mt-1"><small>Invalid email format.</small></div>
-          }
+  @if (activeModal) {
+    <div class="modal-backdrop" (click)="onBackdropClick($event)">
+      <div
+        #modalPanel
+        class="modal-panel"
+        role="dialog"
+        aria-modal="true"
+        tabindex="-1"
+        [attr.aria-labelledby]="activeModal === 'verify' ? 'verify-title' : 'reset-title'"
+      >
+        @if (activeModal === 'verify') {
+          <div class="modal-head">
+            <h2 id="verify-title">{{ i18n.t('verifyEmailTitle') }}</h2>
+            <button
+              type="button"
+              class="icon-btn"
+              [attr.aria-label]="i18n.t('close')"
+              (click)="closeModal()"
+            >
+              <app-icon name="x" />
+            </button>
+          </div>
+          <p>{{ i18n.t('verifyEmailText') }}</p>
+          <div class="modal-actions">
+            <button type="button" class="btn btn-secondary" (click)="closeModal()">
+              {{ i18n.t('close') }}
+            </button>
+            <button
+              type="button"
+              class="btn"
+              [disabled]="isResending"
+              [attr.aria-busy]="isResending ? true : null"
+              (click)="resendVerification()"
+            >
+              @if (isResending) {
+                <span class="spinner" aria-hidden="true"></span>
+              }
+              {{ i18n.t('resendEmail') }}
+            </button>
+          </div>
+        } @else {
+          <div class="modal-head">
+            <h2 id="reset-title">{{ i18n.t('resetPasswordTitle') }}</h2>
+            <button
+              type="button"
+              class="icon-btn"
+              [attr.aria-label]="i18n.t('close')"
+              (click)="closeModal()"
+            >
+              <app-icon name="x" />
+            </button>
+          </div>
+          <p>{{ i18n.t('resetPasswordText') }}</p>
+          <form #resetForm="ngForm" (ngSubmit)="confirmResetPassword()" novalidate>
+            <div class="field">
+              <label for="reset-email">{{ i18n.t('emailAddress') }}</label>
+              <input
+                class="input"
+                type="email"
+                id="reset-email"
+                name="resetEmail"
+                dir="ltr"
+                data-autofocus
+                autocomplete="email"
+                [placeholder]="i18n.t('emailPlaceholder')"
+                required
+                pattern="^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$"
+                [(ngModel)]="emailReset"
+                #emailR="ngModel"
+                [attr.aria-invalid]="emailR.touched && emailR.invalid ? true : null"
+                [attr.aria-describedby]="
+                  emailR.touched && emailR.invalid ? 'reset-email-error' : null
+                "
+              />
+              @if (emailR.touched && emailR.invalid) {
+                <p class="field-error" id="reset-email-error">
+                  {{ i18n.t(emailR.errors?.['required'] ? 'emailRequired' : 'emailInvalid') }}
+                </p>
+              }
+            </div>
+            <div class="modal-actions">
+              <button type="button" class="btn btn-secondary" (click)="closeModal()">
+                {{ i18n.t('close') }}
+              </button>
+              <button
+                type="submit"
+                class="btn"
+                [disabled]="resetForm.invalid || isSendingReset"
+                [attr.aria-busy]="isSendingReset ? true : null"
+              >
+                @if (isSendingReset) {
+                  <span class="spinner" aria-hidden="true"></span>
+                }
+                {{ i18n.t('sendResetEmail') }}
+              </button>
+            </div>
+          </form>
         }
-
       </div>
-
-      <div class="modal-footer">
-        <button type="button"
-                class="btn btn-primary rounded-pill px-4"
-                [disabled]="emailR.invalid"
-                (click)="confirmResetPassword()">
-          Send Reset Email
-        </button>
-
-        <button type="button"
-                class="btn btn-secondary rounded-pill px-4"
-                data-bs-dismiss="modal">
-          Close
-        </button>
-      </div>
-
     </div>
-  </div>
-</div>
-
-
-
+  }
 </div>

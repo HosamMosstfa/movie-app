@@ -1,61 +1,119 @@
-/* footer.css */
-.footer {
-  background: #111;
-  color: #ddd;
+:host {
+  display: block;
 }
 
-.footer h5,
-.footer h6 {
-  font-weight: 600;
+.site-footer {
+  margin-top: 72px;
+  border-top: 1px solid var(--line);
+  background: var(--surface);
 }
 
-.footer a {
-  transition: 0.3s;
+.footer-inner {
+  display: grid;
+  grid-template-columns: minmax(0, 1.7fr) minmax(0, 0.7fr) minmax(0, 0.7fr);
+  gap: 36px;
+  padding-block: 44px 36px;
 }
 
-.footer a:hover {
-  color: #ffffff;
-  text-decoration: underline;
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--text);
+  font-size: 1.08rem;
+  font-weight: 850;
+  text-decoration: none;
 }
 
-.footer .border-top {
-  border-color: #333 !important;
+.brand-mark {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 19px;
 }
 
-/* login.css */
-body {
-  background: #f5f5f5;
+.brand:hover .brand-mark {
+  background: var(--accent-hover);
 }
 
-.login-card {
-  width: 380px;
-  border-radius: 12px;
+.footer-text {
+  max-width: 46ch;
+  margin: 16px 0 0;
+  color: var(--muted);
 }
 
-.login-card input {
-  height: 45px;
+.footer-note {
+  max-width: 52ch;
+  margin: 12px 0 0;
+  color: var(--faint);
+  font-size: 0.88rem;
 }
 
-.login-card button {
-  height: 45px;
-  font-size: 1rem;
+.footer-title {
+  margin: 4px 0 16px;
+  color: var(--faint);
+  font-size: 0.8rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
 }
 
-/* register.css */
-body {
-  background: #f0f0f0;
+:host-context([dir='rtl']) .footer-title {
+  letter-spacing: 0;
 }
 
-.register-card {
-  width: 420px;
-  border-radius: 12px;
+.footer-col ul {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
-.register-card input {
-  height: 45px;
+.footer-col a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  color: var(--muted);
+  font-weight: 650;
+  text-decoration: none;
+  transition: color 0.15s;
 }
 
-.register-card button {
-  height: 45px;
-  font-size: 1rem;
+.footer-col a:hover {
+  color: var(--accent);
+}
+
+.footer-bottom {
+  padding-block: 16px 22px;
+  border-top: 1px solid var(--line);
+  color: var(--faint);
+  font-size: 0.9rem;
+}
+
+.footer-bottom p {
+  margin: 0;
+}
+
+@media (max-width: 760px) {
+  .footer-inner {
+    grid-template-columns: 1fr 1fr;
+    gap: 28px 20px;
+    padding-block: 36px 28px;
+  }
+
+  .footer-brand {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 400px) {
+  .footer-inner {
+    grid-template-columns: 1fr;
+  }
 }

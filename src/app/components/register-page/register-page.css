@@ -1,20 +1,37 @@
-.body {
-background: #f0f0f0;
+.auth-tools {
+  flex-wrap: wrap;
 }
 
-
-.register-card {
-width: 420px;
-border-radius: 12px;
+.auth-tools .segmented button {
+  min-height: 34px;
+  padding: 5px 12px;
+  font-size: 0.92rem;
 }
 
-
-.register-card input {
-height: 45px;
+/* The aside (with the brand) is hidden on small screens, so the brand
+   moves into the tools row there. */
+.auth-mobile-brand {
+  display: none;
+  align-items: center;
+  gap: 8px;
+  margin-inline-end: auto;
+  color: var(--text);
+  font-weight: 850;
+  font-size: 1.05rem;
+  text-decoration: none;
 }
 
+.auth-mobile-brand app-icon {
+  color: var(--accent);
+  font-size: 22px;
+}
 
-.register-card button {
-height: 45px;
-font-size: 1rem;
+.submit-btn {
+  width: 100%;
+}
+
+@media (max-width: 760px) {
+  .auth-mobile-brand {
+    display: inline-flex;
+  }
 }

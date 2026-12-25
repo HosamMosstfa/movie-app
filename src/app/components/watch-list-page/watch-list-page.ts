@@ -1,12 +1,16 @@
-import { Component, OnInit, inject } from '@angular/core';
-import { WishlistService } from '../../shared/wishlist-service';
-import { AlertService } from '../../shared/alert-service';
-import { Router } from '@angular/router';
 import { CommonModule } from '@angular/common';
+import { Component, DestroyRef, ElementRef, OnInit, ViewChild, inject } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { Router, RouterLink } from '@angular/router';
+import { IWishlistMovie } from '../../models/wishlist-movie';
+import { AlertService } from '../../shared/alert-service';
+import { LanguageService } from '../../shared/language.service';
+import { WishlistService } from '../../shared/wishlist-service';
+import { IconComponent } from '../icon/icon';
 
 @Component({
   selector: 'app-watch-list-page',
-  imports: [CommonModule],
+  imports: [CommonModule, RouterLink, IconComponent],
   templateUrl: './watch-list-page.html',
   styleUrls: ['./watch-list-page.css'],
 })
@@ -14,45 +18,70 @@ export class WatchListPage implements OnInit {
   private wishlistService = inject(WishlistService);
   private router = inject(Router);
   private alertService = inject(AlertService);
+  private destroyRef = inject(DestroyRef);
+  public i18n = inject(LanguageService);
 
-  wishlistMovies: any[] = [];
+  @ViewChild('clearAllBtn') private clearAllBtn?: ElementRef<HTMLButtonElement>;
+  @ViewChild('cancelClearBtn') private cancelClearBtn?: ElementRef<HTMLButtonElement>;
 
-  ngOnInit() {
-    // Block access if user is not logged in
+  wishlistMovies: IWishlistMovie[] = [];
+  confirmClearOpen = false;
+
+  ngOnInit(): void {
     if (!this.wishlistService.getCurrentUserId()) {
-      this.alertService.error('Please log in first');
+      this.alertService.error(this.i18n.t('pleaseLoginFirst'));
       this.router.navigate(['/login']);
       return;
     }
-    // Subscribe to wishlist changes
-    this.wishlistService.getWishlistObservable().subscribe(movies => {
-      this.wishlistMovies = movies;
-    });
 
-    // Set initial wishlist
+    this.wishlistService
+      .getWishlistObservable()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((movies) => {
+        this.wishlistMovies = movies;
+      });
+
     this.wishlistMovies = this.wishlistService.getWishlist();
   }
 
-  /**
-   * Remove movie from wishlist
-   */
   async removeFromWishlist(movieId: number): Promise<void> {
     await this.wishlistService.removeFromWishlist(movieId);
   }
 
-  /**
-   * Navigate to movie details
-   */
   navigateToDetails(movieId: number): void {
     this.router.navigate(['/details', movieId]);
   }
 
-  /**
-   * Clear all wishlist
-   */
-  async clearAllWishlist(): Promise<void> {
-    if (confirm('Are you sure you want to clear all wishlist items?')) {
-      await this.wishlistService.clearWishlist();
-    }
+  clearAllWishlist(): void {
+    this.confirmClearOpen = true;
+    setTimeout(() => this.cancelClearBtn?.nativeElement.focus());
+  }
+
+  cancelClearAll(): void {
+    this.confirmClearOpen = false;
+    setTimeout(() => this.clearAllBtn?.nativeElement.focus());
+  }
+
+  async confirmClearAllWishlist(): Promise<void> {
+    this.confirmClearOpen = false;
+    await this.wishlistService.clearWishlist(true);
+  }
+
+  trackByMovieId(_index: number, movie: IWishlistMovie): number {
+    return movie.id;
+  }
+
+  posterUrl(movie: IWishlistMovie): string {
+    return movie.poster_path ? `https://image.tmdb.org/t/p/w500${movie.poster_path}` : 'no-poster.svg';
+  }
+
+  countLabel(): string {
+    return this.wishlistMovies.length === 1
+      ? this.i18n.t('movieCountOne')
+      : this.i18n.t('movieCountMany', { count: this.wishlistMovies.length });
+  }
+
+  ratingLabel(movie: IWishlistMovie): string {
+    return this.i18n.t('ratingOutOf', { rating: this.i18n.formatRating(movie.vote_average ?? 0) });
   }
 }

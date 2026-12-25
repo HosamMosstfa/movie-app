@@ -1,1 +1,89 @@
-<p>setting-page works!</p>
+<div class="container page settings-page">
+  <p class="eyebrow">{{ i18n.t('account') }}</p>
+  <h1>{{ i18n.t('settingsTitle') }}</h1>
+  <p class="muted settings-subtitle">{{ i18n.t('settingsSubtitle') }}</p>
+
+  <section class="settings-card" aria-labelledby="account-title">
+    <div class="card-head">
+      <span class="card-icon"><app-icon name="user" /></span>
+      <h2 id="account-title">{{ i18n.t('account') }}</h2>
+    </div>
+    <dl class="account-details">
+      <div>
+        <dt>{{ i18n.t('name') }}</dt>
+        <dd>{{ displayName || '—' }}</dd>
+      </div>
+      <div>
+        <dt>{{ i18n.t('email') }}</dt>
+        <dd class="email-value">{{ email || '—' }}</dd>
+      </div>
+      <div>
+        <dt>{{ i18n.t('wishlist') }}</dt>
+        <dd class="wishlist-value">
+          <span>{{ wishlistCountText() }}</span>
+          <a routerLink="/wishlist" class="text-link">
+            {{ i18n.t('openWishlist') }}
+            <app-icon name="arrow-end" class="dir-icon" />
+          </a>
+        </dd>
+      </div>
+    </dl>
+    <button
+      type="button"
+      class="btn btn-danger"
+      [disabled]="isLoggingOut"
+      [attr.aria-busy]="isLoggingOut ? true : null"
+      (click)="logout()"
+    >
+      @if (isLoggingOut) {
+        <span class="spinner" aria-hidden="true"></span>
+        {{ i18n.t('loggingOut') }}
+      } @else {
+        <app-icon name="logout" class="dir-icon" />
+        {{ i18n.t('logout') }}
+      }
+    </button>
+  </section>
+
+  <section class="settings-card" aria-labelledby="appearance-title">
+    <div class="card-head">
+      <span class="card-icon"><app-icon [name]="theme.isDark() ? 'moon' : 'sun'" /></span>
+      <h2 id="appearance-title">{{ i18n.t('appearance') }}</h2>
+    </div>
+    <p class="muted card-text">{{ i18n.t('appearanceText') }}</p>
+    <div class="segmented" role="group" [attr.aria-label]="i18n.t('theme')">
+      <button type="button" [attr.aria-pressed]="!theme.isDark()" (click)="setTheme(false)">
+        <app-icon name="sun" />
+        {{ i18n.t('light') }}
+      </button>
+      <button type="button" [attr.aria-pressed]="theme.isDark()" (click)="setTheme(true)">
+        <app-icon name="moon" />
+        {{ i18n.t('dark') }}
+      </button>
+    </div>
+  </section>
+
+  <section class="settings-card" aria-labelledby="language-title">
+    <div class="card-head">
+      <span class="card-icon"><app-icon name="globe" /></span>
+      <h2 id="language-title">{{ i18n.t('languageTitle') }}</h2>
+    </div>
+    <p class="muted card-text">{{ i18n.t('languageText') }}</p>
+    <div class="segmented" role="group" [attr.aria-label]="i18n.t('language')">
+      <button
+        type="button"
+        [attr.aria-pressed]="i18n.current() === 'en'"
+        (click)="changeLanguage('en')"
+      >
+        {{ i18n.t('english') }}
+      </button>
+      <button
+        type="button"
+        [attr.aria-pressed]="i18n.current() === 'ar'"
+        (click)="changeLanguage('ar')"
+      >
+        {{ i18n.t('arabic') }}
+      </button>
+    </div>
+  </section>
+</div>

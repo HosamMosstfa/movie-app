@@ -1,8 +1,9 @@
-@if(showLayout){
-<app-header ></app-header>
-<router-outlet></router-outlet>
-<app-footer></app-footer>
-}@else{
-<router-outlet></router-outlet>
+<a class="skip-link" href="#main-content">{{ i18n.t('skipToContent') }}</a>
+@if (showLayout) {
+  <app-header></app-header>
+  <main id="main-content"><router-outlet></router-outlet></main>
+  <app-footer></app-footer>
+} @else {
+  <main id="main-content"><router-outlet></router-outlet></main>
 }
 <app-back-to-top></app-back-to-top>

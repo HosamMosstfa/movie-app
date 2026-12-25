@@ -37,9 +37,8 @@ import {
   safeGet,
   stringLength,
   stringToByteArray,
-  stringify,
-  updateEmulatorBanner
-} from "./chunk-7LUOZOLM.js";
+  stringify
+} from "./chunk-H2IEGNE5.js";
 import {
   __async,
   __spreadValues
@@ -47,7 +46,7 @@ import {
 
 // node_modules/@firebase/database/dist/index.esm.js
 var name = "@firebase/database";
-var version = "1.1.0";
+var version = "1.1.8";
 var SDK_VERSION2 = "";
 function setSDKVersion(version2) {
   SDK_VERSION2 = version2;
@@ -374,19 +373,6 @@ var isChromeExtensionContentScript = function() {
 var isWindowsStoreApp = function() {
   return typeof Windows === "object" && typeof Windows.UI === "object";
 };
-function errorForServerCode(code, query2) {
-  let reason = "Unknown Error";
-  if (code === "too_big") {
-    reason = "The data requested exceeds the maximum size that can be accessed with a single request.";
-  } else if (code === "permission_denied") {
-    reason = "Client doesn't have permission to access the desired data.";
-  } else if (code === "unavailable") {
-    reason = "The service is unavailable";
-  }
-  const error2 = new Error(code + " at " + query2._path.toString() + ": " + reason);
-  error2.code = code.toUpperCase();
-  return error2;
-}
 var INTEGER_REGEXP_ = new RegExp("^-?(0*)\\d{1,10}$");
 var INTEGER_32_MIN = -2147483648;
 var INTEGER_32_MAX = 2147483647;
@@ -7287,6 +7273,19 @@ function syncTreeSetupListener_(syncTree, query2, view) {
   }
   return events;
 }
+function errorForServerCode(code, query2) {
+  let reason = "Unknown Error";
+  if (code === "too_big") {
+    reason = "The data requested exceeds the maximum size that can be accessed with a single request.";
+  } else if (code === "permission_denied") {
+    reason = "Client doesn't have permission to access the desired data.";
+  } else if (code === "unavailable") {
+    reason = "The service is unavailable";
+  }
+  const error2 = new Error(code + " at " + query2._path.toString() + ": " + reason);
+  error2.code = code.toUpperCase();
+  return error2;
+}
 var ExistingValueProvider = class _ExistingValueProvider {
   constructor(node_) {
     this.node_ = node_;
@@ -7436,18 +7435,15 @@ function treeForEachChild(tree, action) {
   });
 }
 function treeForEachDescendant(tree, action, includeSelf, childrenFirst) {
-  if (includeSelf && !childrenFirst) {
+  if (includeSelf && true) {
     action(tree);
   }
   treeForEachChild(tree, (child2) => {
-    treeForEachDescendant(child2, action, true, childrenFirst);
+    treeForEachDescendant(child2, action, true);
   });
-  if (includeSelf && childrenFirst) {
-    action(tree);
-  }
 }
 function treeForEachAncestor(tree, action, includeSelf) {
-  let node = includeSelf ? tree : tree.parent;
+  let node = tree.parent;
   while (node !== null) {
     if (action(node)) {
       return true;
@@ -7560,9 +7556,6 @@ var validateFirebaseMergePaths = function(errorPrefix2, mergePaths) {
   }
 };
 var validateFirebaseMergeDataArg = function(fnName, data, path, optional) {
-  if (optional && data === void 0) {
-    return;
-  }
   const errorPrefix$1 = errorPrefix(fnName, "values");
   if (!(data && typeof data === "object") || Array.isArray(data)) {
     throw new Error(errorPrefix$1 + " must be an object containing the children to replace.");
@@ -7581,9 +7574,6 @@ var validateFirebaseMergeDataArg = function(fnName, data, path, optional) {
   validateFirebaseMergePaths(errorPrefix$1, mergePaths);
 };
 var validatePriority = function(fnName, priority, optional) {
-  if (optional && priority === void 0) {
-    return;
-  }
   if (isInvalidJSONNumber(priority)) {
     throw new Error(errorPrefix(fnName, "priority") + "is " + priority.toString() + ", but must be a valid Firebase priority (a string, finite number, server value, or null).");
   }
@@ -7592,7 +7582,7 @@ var validatePriority = function(fnName, priority, optional) {
   }
 };
 var validateKey = function(fnName, argumentName, key, optional) {
-  if (optional && key === void 0) {
+  if (key === void 0) {
     return;
   }
   if (!isValidKey(key)) {
@@ -8330,8 +8320,10 @@ function repoAbortTransactionsOnNode(repo, node) {
     let events = [];
     let lastSent = -1;
     for (let i = 0; i < queue.length; i++) {
-      if (queue[i].status === 3) ;
-      else if (queue[i].status === 1) {
+      if (queue[i].status === 3) {
+        assert(lastSent === i - 1, "All SENT_NEEDS_ABORT items should be at beginning of queue.");
+        lastSent = i;
+      } else if (queue[i].status === 1) {
         assert(lastSent === i - 1, "All SENT items should be at beginning of queue.");
         lastSent = i;
         queue[i].status = 3;
@@ -8647,7 +8639,7 @@ var OnDisconnect = class {
   setWithPriority(value, priority) {
     validateWritablePath("OnDisconnect.setWithPriority", this._path);
     validateFirebaseDataArg("OnDisconnect.setWithPriority", value, this._path, false);
-    validatePriority("OnDisconnect.setWithPriority", priority, false);
+    validatePriority("OnDisconnect.setWithPriority", priority);
     const deferred = new Deferred();
     repoOnDisconnectSetWithPriority(this._repo, this._path, value, priority, deferred.wrapCallback(() => {
     }));
@@ -8671,7 +8663,7 @@ var OnDisconnect = class {
    */
   update(values) {
     validateWritablePath("OnDisconnect.update", this._path);
-    validateFirebaseMergeDataArg("OnDisconnect.update", values, this._path, false);
+    validateFirebaseMergeDataArg("OnDisconnect.update", values, this._path);
     const deferred = new Deferred();
     repoOnDisconnectUpdate(this._repo, this._path, values, deferred.wrapCallback(() => {
     }));
@@ -9017,7 +9009,7 @@ function set(ref2, value) {
 function setPriority(ref2, priority) {
   ref2 = getModularInstance(ref2);
   validateWritablePath("setPriority", ref2._path);
-  validatePriority("setPriority", priority, false);
+  validatePriority("setPriority", priority);
   const deferred = new Deferred();
   repoSetWithPriority(ref2._repo, pathChild(ref2._path, ".priority"), priority, null, deferred.wrapCallback(() => {
   }));
@@ -9026,7 +9018,7 @@ function setPriority(ref2, priority) {
 function setWithPriority(ref2, value, priority) {
   validateWritablePath("setWithPriority", ref2._path);
   validateFirebaseDataArg("setWithPriority", value, ref2._path, false);
-  validatePriority("setWithPriority", priority, false);
+  validatePriority("setWithPriority", priority);
   if (ref2.key === ".length" || ref2.key === ".keys") {
     throw "setWithPriority failed: " + ref2.key + " is a read-only object.";
   }
@@ -9036,7 +9028,7 @@ function setWithPriority(ref2, value, priority) {
   return deferred.promise;
 }
 function update(ref2, values) {
-  validateFirebaseMergeDataArg("update", values, ref2._path, false);
+  validateFirebaseMergeDataArg("update", values, ref2._path);
   const deferred = new Deferred();
   repoUpdate(ref2._repo, ref2._path, values, deferred.wrapCallback(() => {
   }));
@@ -9199,7 +9191,7 @@ var QueryEndAtConstraint = class extends QueryConstraint {
   }
 };
 function endAt(value, key) {
-  validateKey("endAt", "key", key, true);
+  validateKey("endAt", "key", key);
   return new QueryEndAtConstraint(value, key);
 }
 var QueryEndBeforeConstraint = class extends QueryConstraint {
@@ -9221,7 +9213,7 @@ var QueryEndBeforeConstraint = class extends QueryConstraint {
   }
 };
 function endBefore(value, key) {
-  validateKey("endBefore", "key", key, true);
+  validateKey("endBefore", "key", key);
   return new QueryEndBeforeConstraint(value, key);
 }
 var QueryStartAtConstraint = class extends QueryConstraint {
@@ -9243,7 +9235,7 @@ var QueryStartAtConstraint = class extends QueryConstraint {
   }
 };
 function startAt(value = null, key) {
-  validateKey("startAt", "key", key, true);
+  validateKey("startAt", "key", key);
   return new QueryStartAtConstraint(value, key);
 }
 var QueryStartAfterConstraint = class extends QueryConstraint {
@@ -9265,7 +9257,7 @@ var QueryStartAfterConstraint = class extends QueryConstraint {
   }
 };
 function startAfter(value, key) {
-  validateKey("startAfter", "key", key, true);
+  validateKey("startAfter", "key", key);
   return new QueryStartAfterConstraint(value, key);
 }
 var QueryLimitToFirstConstraint = class extends QueryConstraint {
@@ -9423,7 +9415,7 @@ var QueryEqualToValueConstraint = class extends QueryConstraint {
   }
 };
 function equalTo(value, key) {
-  validateKey("equalTo", "key", key, true);
+  validateKey("equalTo", "key", key);
   return new QueryEqualToValueConstraint(value, key);
 }
 function query(query2, ...queryConstraints) {
@@ -9600,7 +9592,6 @@ function connectDatabaseEmulator(db, host, port, options = {}) {
   }
   if (isCloudWorkstation(host)) {
     void pingServer(host);
-    updateEmulatorBanner("Database", true);
   }
   repoManagerApplyEmulatorSettings(repo, hostAndPort, options, tokenProvider);
 }
@@ -9846,8 +9837,6 @@ export {
    * See the License for the specific language governing permissions and
    * limitations under the License.
    *)
-
-@firebase/database/dist/index.esm.js:
   (**
    * @license
    * Copyright 2023 Google LLC

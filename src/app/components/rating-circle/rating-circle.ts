@@ -1,102 +1,112 @@
-import { Component, Input } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import { Component, Input, inject } from '@angular/core';
+import { LanguageService } from '../../shared/language.service';
+
+const CIRCUMFERENCE = 2 * Math.PI * 42;
 
 @Component({
   selector: 'app-rating-circle',
-  imports: [CommonModule],
   template: `
-    <div class="rating-circle-container">
-      <svg class="rating-circle" viewBox="0 0 100 100">
-        <!-- Background circle with fill -->
-        <circle cx="50" cy="50" r="45" class="bg-circle"></circle>
-        
-        <!-- Progress circle -->
-        <circle 
-          cx="50" 
-          cy="50" 
-          r="45" 
-          class="progress-circle"
+    <div
+      class="rating-circle"
+      role="img"
+      [style.width.px]="size"
+      [style.height.px]="size"
+      [attr.aria-label]="i18n.t('ratingOutOf', { rating: displayRating })"
+    >
+      <svg viewBox="0 0 100 100" aria-hidden="true" focusable="false">
+        <circle class="track" cx="50" cy="50" r="42" />
+        <circle
+          class="progress"
+          cx="50"
+          cy="50"
+          r="42"
+          [style.stroke]="strokeColor"
+          [style.stroke-dasharray]="circumference"
           [style.stroke-dashoffset]="strokeDashoffset"
-          [style.stroke]="getColor()"
-        ></circle>
-
-        <!-- Text rotated 90 degrees -->
-        <text 
-          x="50" 
-          y="57" 
-          class="rating-text"
-          [attr.fill]="getColor()"
-          text-anchor="middle"
-          dominant-baseline="middle"
-          transform="rotate(90 50 50)"
-        >
-          {{ rating.toFixed(1) }}
-        </text>
+        />
       </svg>
+      <span class="rating-value" aria-hidden="true">{{ displayRating }}</span>
     </div>
   `,
-  styles: [`
-    .rating-circle-container {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
+  styles: [
+    `
+      :host {
+        display: inline-flex;
+      }
 
-    .rating-circle {
-      width: 50px;
-      height: 50px;
-      transform: rotate(-90deg);
-      filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.3));
-    }
+      .rating-circle {
+        position: relative;
+        display: grid;
+        place-items: center;
+        border-radius: 50%;
+        background: var(--surface);
+        box-shadow: var(--shadow-sm);
+      }
 
-    .bg-circle {
-      fill: rgba(0, 0, 0, 1);
-      stroke: rgba(0, 0, 0, 1);
-      stroke-width: 3;
-    }
+      svg {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+      }
 
-    .progress-circle {
-      fill: none;
-      stroke-width: 3;
-      stroke-linecap: round;
-      stroke-dasharray: 283;
-      transition: stroke-dashoffset 0.5s ease, stroke 0.3s ease;
-    }
+      .track {
+        fill: none;
+        stroke: var(--line);
+        stroke-width: 7;
+      }
 
-    .rating-text {
-      font-size: 18px;
-      font-weight: bold;
-      pointer-events: none;
-    }
+      .progress {
+        fill: none;
+        stroke-width: 7;
+        stroke-linecap: round;
+        transform: rotate(-90deg);
+        transform-origin: 50% 50%;
+        transition: stroke-dashoffset 0.5s ease, stroke 0.3s ease;
+      }
 
-    :host-context([data-theme="dark"]) .bg-circle {
-      fill: rgba(0, 0, 0, 1);
-      stroke: rgba(0, 0, 0, 1);
-    }
-  `]
+      .rating-value {
+        position: relative;
+        color: var(--text);
+        font-size: 0.92rem;
+        font-weight: 850;
+        line-height: 1;
+      }
+    `,
+  ],
 })
 export class RatingCircleComponent {
-  @Input() rating: number = 0;
-  @Input() maxRating: number = 10;
+  public i18n = inject(LanguageService);
+  @Input() rating = 0;
+  @Input() maxRating = 10;
+  @Input() size = 52;
 
-  get strokeDashoffset(): number {
-    const percentage = (this.rating / this.maxRating) * 100;
-    const circumference = 283;
-    return circumference - (percentage / 100) * circumference;
+  readonly circumference = CIRCUMFERENCE;
+
+  get displayRating(): string {
+    return this.i18n.formatRating(this.clampedRating);
   }
 
-  getColor(): string {
-    const percentage = (this.rating / this.maxRating) * 100;
-    if (percentage >= 75) {
-      return '#4CAF50'; // Green
-    } else if (percentage >= 60) {
-      return '#8BC34A'; // Light Green
-    } else if (percentage >= 45) {
-      return '#FFC107'; // Amber
-    } else if (percentage >= 30) {
-      return '#FF9800'; // Orange
-    } else {
-      return '#F44336'; // Red
-    }
+  get strokeDashoffset(): number {
+    return CIRCUMFERENCE * (1 - this.fraction);
+  }
+
+  get strokeColor(): string {
+    if (this.fraction >= 0.7) return 'var(--success)';
+    if (this.fraction >= 0.5) return 'var(--amber)';
+    return 'var(--accent)';
+  }
+
+  private get safeMax(): number {
+    return Number.isFinite(this.maxRating) && this.maxRating > 0 ? this.maxRating : 10;
+  }
+
+  private get clampedRating(): number {
+    if (!Number.isFinite(this.rating)) return 0;
+    return Math.min(Math.max(this.rating, 0), this.safeMax);
+  }
+
+  private get fraction(): number {
+    return this.clampedRating / this.safeMax;
   }
 }

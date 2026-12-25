@@ -1,177 +1,340 @@
-<div class="container">
-  <!-- Welcome Section -->
-  <div class="welcome-section">
-    <h1>Welcome to our movie app</h1>
-    <p>Millions of movies, TV shows and people to discover. Explore now.</p>
-  </div>
-
-  <!-- Search Container -->
-  <div class="search-container">
-    <input
-      type="text"
-      placeholder="Search any movie..."
-      [(ngModel)]="searchQuery"
-      (keyup.enter)="searchMovies(searchQuery)"
-      class="search-input"
-    />
-    <button class="btn-search" (click)="searchMovies(searchQuery)">Search</button>
-    <button
-      *ngIf="isSearching"
-      class="btn-clear"
-      (click)="clearSearch()"
-    >
-      Clear
-    </button>
-  </div>
-
-  <!-- Filter & Sort Section -->
-  <div class="filter-sort-section">
-    <div class="filter-group">
-      <label for="sort-select">Sort by:</label>
-      <select
-        id="sort-select"
-        [(ngModel)]="selectedSortBy"
-        (change)="changeSortBy(selectedSortBy)"
-        class="filter-select"
-      >
-        <option *ngFor="let option of sortOptions" [value]="option.value">
-          {{ option.label }}
-        </option>
-      </select>
+<div class="container page">
+  <section class="intro">
+    <div class="intro-copy">
+      <p class="eyebrow">{{ i18n.t('homeEyebrow') }}</p>
+    <h1>{{ i18n.t('homeTitle') }}</h1>
+      <p class="intro-sub muted">{{ i18n.t('homeSubtitle') }}</p>
     </div>
 
-    <div class="filter-group">
-      <label for="rating-select">Min Rating:</label>
-      <select
-        id="rating-select"
-        [(ngModel)]="minRating"
-        (change)="changeMinRating(minRating)"
-        class="filter-select"
-      >
-        <option [value]="0">All Ratings</option>
-        <option [value]="6">6+</option>
-        <option [value]="7">7+</option>
-        <option [value]="8">8+</option>
-        <option [value]="9">9+</option>
-      </select>
-    </div>
-
-    <button
-      *ngIf="isFiltering || selectedGenres.length > 0 || minRating > 0"
-      class="btn-clear-filters"
-      (click)="clearFilters()"
-    >
-      Clear Filters
-    </button>
-  </div>
-
-  <!-- Genres Section -->
-  <div *ngIf="(movies.genres$ | async) as genreData" class="genres-section">
-    <h3>Filter by Genre:</h3>
-    <div class="genres-list">
-      <button
-        *ngFor="let genre of genreData.genres"
-        class="genre-tag"
-        [class.selected]="selectedGenres.includes(genre.id)"
-        (click)="toggleGenre(genre.id)"
-      >
-        {{ genre.name }}
+    <form class="search" (ngSubmit)="searchMovies(searchQuery)" role="search">
+      <label class="visually-hidden" for="movie-search">{{ i18n.t('searchMovies') }}</label>
+      <div class="search-field">
+        <app-icon name="search" class="search-icon"></app-icon>
+        <input
+          id="movie-search"
+          class="input search-input"
+          type="search"
+          [placeholder]="i18n.t('searchPlaceholder')"
+          [(ngModel)]="searchQuery"
+          name="searchQuery"
+          autocomplete="off"
+          enterkeyhint="search"
+        />
+        @if (searchQuery) {
+          <button
+            type="button"
+            class="search-clear"
+            (click)="clearSearch()"
+            [attr.aria-label]="i18n.t('clear')"
+            [title]="i18n.t('clear')"
+          >
+            <app-icon name="x"></app-icon>
+          </button>
+        }
+      </div>
+      <button type="submit" class="btn search-btn">
+        <app-icon name="search"></app-icon>
+        {{ i18n.t('search') }}
       </button>
-    </div>
-  </div>
+    </form>
+  </section>
 
-  <!-- Section Title -->
-  <div class="section-title">
+  @if (isDefaultView && featured && !(movies.loading$ | async)) {
+    <section class="featured" [attr.aria-label]="i18n.t('featured')">
+      <img class="featured-img" [src]="backdropUrl(featured)" alt="" />
+      <div class="featured-overlay"></div>
+      <div class="featured-body">
+        <p class="featured-eyebrow">{{ i18n.t('featured') }}</p>
+        <h2 class="featured-title">{{ featured.title }}</h2>
+        <p class="featured-meta">
+          <span class="featured-rating" [attr.aria-label]="ratingLabel(featured)">
+            <app-icon name="star" [filled]="true"></app-icon>
+            {{ i18n.formatRating(featured.vote_average) }}
+          </span>
+          @if (featured.release_date) {
+            <span>{{ i18n.formatYear(featured.release_date) }}</span>
+          }
+          @if (genreNamesFor(featured)) {
+            <span>{{ genreNamesFor(featured) }}</span>
+          }
+        </p>
+        @if (featured.overview) {
+          <p class="featured-overview">{{ featured.overview }}</p>
+        }
+        <div class="featured-actions">
+          <a
+            class="btn"
+            [routerLink]="['/details', featured.id]"
+            [attr.aria-label]="i18n.t('viewDetailsFor', { title: featured.title })"
+          >
+            <app-icon name="play" [filled]="true"></app-icon>
+            {{ i18n.t('viewDetails') }}
+          </a>
+          <button
+            type="button"
+            class="btn featured-wishlist"
+            [class.in-wishlist]="isInWishlist(featured.id)"
+            [attr.aria-pressed]="isInWishlist(featured.id)"
+            [attr.aria-label]="
+              i18n.t(isInWishlist(featured.id) ? 'removeFromWishlist' : 'addToWishlist', {
+                title: featured.title,
+              })
+            "
+            (click)="toggleWishlist(featured)"
+          >
+            <app-icon name="heart" [filled]="isInWishlist(featured.id)"></app-icon>
+            {{ i18n.t(isInWishlist(featured.id) ? 'inWishlist' : 'addToWishlistShort') }}
+          </button>
+        </div>
+      </div>
+    </section>
+  }
+
+  <section class="toolbar" [attr.aria-label]="i18n.t('filterByGenre')">
+    <div class="toolbar-row">
+      <div class="toolbar-field">
+        <label for="sort-select">{{ i18n.t('sortBy') }}</label>
+        <select
+          id="sort-select"
+          class="select"
+          [(ngModel)]="selectedSortBy"
+          (change)="changeSortBy(selectedSortBy)"
+        >
+          @for (option of sortOptions; track option.value) {
+            <option [value]="option.value">{{ i18n.t(option.labelKey) }}</option>
+          }
+        </select>
+      </div>
+      <div class="toolbar-field">
+        <label for="rating-select">{{ i18n.t('minRating') }}</label>
+        <select
+          id="rating-select"
+          class="select"
+          [(ngModel)]="minRating"
+          (ngModelChange)="changeMinRating($event)"
+        >
+          @for (rating of ratingOptions; track rating) {
+            <option [ngValue]="rating">
+              {{ rating === 0 ? i18n.t('allRatings') : i18n.formatNumber(rating) + '+' }}
+            </option>
+          }
+        </select>
+      </div>
+      @if (hasActiveFilters) {
+        <button type="button" class="btn btn-ghost clear-filters" (click)="clearFilters()">
+          <app-icon name="x"></app-icon>
+          {{ i18n.t('clearFilters') }}
+        </button>
+      }
+    </div>
+
+    @if (movies.genres$ | async; as genreData) {
+      @if (genreData.genres.length) {
+        <div class="genres">
+          <span class="genres-label" id="genre-filter-title">{{ i18n.t('filterByGenre') }}</span>
+          <div class="genres-list" role="group" aria-labelledby="genre-filter-title">
+            @for (genre of genreData.genres; track genre.id) {
+              <button
+                type="button"
+                class="chip"
+                [class.selected]="selectedGenres.includes(genre.id)"
+                [attr.aria-pressed]="selectedGenres.includes(genre.id)"
+                (click)="toggleGenre(genre.id)"
+              >
+                @if (selectedGenres.includes(genre.id)) {
+                  <app-icon name="check"></app-icon>
+                }
+                {{ genre.name }}
+              </button>
+            }
+          </div>
+        </div>
+      }
+    }
+  </section>
+
+  <div class="section-head">
     <h2>
       {{
-        isFiltering
-          ? 'Filtered Results'
-          : isSearching
-            ? 'Search Results'
-            : 'Now Playing'
+        isSearching
+          ? i18n.t('resultsFor', { query: searchQuery })
+          : isFiltering
+            ? i18n.t('filteredResults')
+            : i18n.t('nowPlaying')
       }}
     </h2>
+    @if (totalResults > 0 && !(movies.loading$ | async)) {
+      <p class="muted section-count">{{ countLabel() }}</p>
+    }
   </div>
 
-  <!-- Movies Grid -->
-  <div class="movies-grid">
-    <div
-      *ngFor="let movie of (isFiltering ? (movies.filteredMovies$ | async)?.results : (isSearching ? (movies.AllMovieByName$ | async)?.results : (movies.nowPlaying$ | async)?.results))"
-      class="movie-card"
-      (click)="navigateToDetails(movie.id)"
-    >
-      <!-- Poster -->
-      <div class="poster-wrapper">
-        <img
-          *ngIf="movie.poster_path"
-          [src]="'https://image.tmdb.org/t/p/w500' + movie.poster_path"
-          [alt]="movie.title"
-        />
-        <img
-          *ngIf="!movie.poster_path"
-          src="https://via.placeholder.com/300x450?text=No+Image"
-          [alt]="movie.title"
-        />
-        <!-- Rating Badge -->
-        <div class="rating">
-          {{ movie.vote_average.toFixed(1) }}
+  @if (
+    (isFiltering
+      ? (movies.filteredMovies$ | async)?.results
+      : isSearching
+        ? (movies.AllMovieByName$ | async)?.results
+        : (movies.nowPlaying$ | async)?.results); as results
+  ) {
+    @if (movies.error$ | async; as error) {
+      <div class="state error-state" role="alert">
+        <div class="state-icon"><app-icon name="film"></app-icon></div>
+        <p>{{ errorText(error) }}</p>
+        <div class="state-actions">
+          <button type="button" class="btn" (click)="reloadCurrentView()">
+            {{ i18n.t('tryAgain') }}
+          </button>
         </div>
-        <!-- Favorite Button -->
-        <button 
-          class="btn-favorite" 
-          (click)="toggleWishlist(movie); $event.stopPropagation()"
-          [class.in-wishlist]="isInWishlist(movie.id)"
-          [title]="wishlistService.getCurrentUserId() ? 'Add to wishlist' : 'Please log in first'"
-        >
-          <i 
-            class="fa-heart"
-            [ngClass]="isInWishlist(movie.id) ? 'fa-solid' : 'fa-regular'"
-          ></i>
-        </button>
       </div>
-
-      <!-- Movie Info -->
-      <div class="movie-info">
-        <h3>{{ movie.title }}</h3>
-        <p class="release-date">
-          {{ movie.release_date | date : 'MMM d, y' }}
+    } @else if (movies.loading$ | async) {
+      <p class="visually-hidden" role="status">{{ i18n.t('loading') }}</p>
+      <div class="skeleton-grid" aria-hidden="true">
+        @for (item of skeletonItems; track item) {
+          <div class="skeleton-item">
+            <div class="bone skeleton-poster"></div>
+            <div class="bone skeleton-line"></div>
+            <div class="bone skeleton-line short"></div>
+          </div>
+        }
+      </div>
+    } @else if (results.length === 0) {
+      <div class="state">
+        <div class="state-icon"><app-icon name="search"></app-icon></div>
+        <p>
+          {{
+            isSearching
+              ? i18n.t('noSearchResults', { query: searchQuery })
+              : i18n.t('noFilterResults')
+          }}
         </p>
+        <div class="state-actions">
+          @if (isSearching) {
+            <button type="button" class="btn" (click)="clearSearch()">
+              {{ i18n.t('backToNowPlaying') }}
+            </button>
+          } @else if (isFiltering) {
+            <button type="button" class="btn" (click)="clearFilters()">
+              {{ i18n.t('clearFilters') }}
+            </button>
+          }
+        </div>
+      </div>
+    } @else {
+      <div class="movies-grid">
+        @for (movie of results; track movie.id) {
+          <article class="movie-card">
+            <div class="poster-wrap">
+              <a
+                [routerLink]="['/details', movie.id]"
+                [attr.aria-label]="i18n.t('viewDetailsFor', { title: movie.title })"
+              >
+                <img
+                  [src]="posterUrl(movie)"
+                  [alt]="i18n.t('posterAlt', { title: movie.title })"
+                  loading="lazy"
+                />
+              </a>
+              <span class="rating-badge" [attr.aria-label]="ratingLabel(movie)">
+                <app-icon name="star" [filled]="true"></app-icon>
+                {{ i18n.formatRating(movie.vote_average) }}
+              </span>
+              <button
+                type="button"
+                class="wishlist-btn"
+                [class.in-wishlist]="isInWishlist(movie.id)"
+                [attr.aria-pressed]="isInWishlist(movie.id)"
+                [attr.aria-label]="
+                  i18n.t(isInWishlist(movie.id) ? 'removeFromWishlist' : 'addToWishlist', {
+                    title: movie.title,
+                  })
+                "
+                [title]="
+                  wishlistService.getCurrentUserId()
+                    ? i18n.t('toggleWishlist')
+                    : i18n.t('pleaseLoginFirst')
+                "
+                (click)="toggleWishlist(movie)"
+              >
+                <app-icon name="heart" [filled]="isInWishlist(movie.id)"></app-icon>
+              </button>
+            </div>
+            <div class="movie-info">
+              <h3 class="movie-title">
+                <a [routerLink]="['/details', movie.id]">{{ movie.title }}</a>
+              </h3>
+              @if (movie.release_date) {
+                <p class="movie-meta">{{ i18n.formatYear(movie.release_date) }}</p>
+              }
+              @if (genreNamesFor(movie)) {
+                <p class="movie-genres">{{ genreNamesFor(movie) }}</p>
+              }
+            </div>
+          </article>
+        }
+      </div>
+
+      @if (totalPages > 1) {
+        <nav class="pagination" [attr.aria-label]="i18n.t('moviePages')">
+          <button
+            type="button"
+            class="page-btn"
+            (click)="prevPage()"
+            [disabled]="currentPage === 1"
+            [attr.aria-label]="i18n.t('previousPage')"
+          >
+            <app-icon name="arrow-start" class="dir-icon"></app-icon>
+          </button>
+          @for (page of getPageNumbers(); track page) {
+            <button
+              type="button"
+              class="page-btn"
+              [class.active]="currentPage === page"
+              [attr.aria-current]="currentPage === page ? 'page' : null"
+              [attr.aria-label]="i18n.t('goToPage', { page: page })"
+              (click)="goToPage(page)"
+            >
+              {{ i18n.formatNumber(page) }}
+            </button>
+          }
+          <span class="page-info">
+            {{ i18n.t('pageOf', { page: currentPage, total: totalPages }) }}
+          </span>
+          <button
+            type="button"
+            class="page-btn"
+            (click)="nextPage()"
+            [disabled]="currentPage >= totalPages"
+            [attr.aria-label]="i18n.t('nextPage')"
+          >
+            <app-icon name="arrow-end" class="dir-icon"></app-icon>
+          </button>
+        </nav>
+      }
+    }
+  } @else if (movies.error$ | async; as error) {
+    <div class="state" role="alert">
+      <div class="state-icon"><app-icon name="film"></app-icon></div>
+      <p>{{ errorText(error) }}</p>
+      <div class="state-actions">
+        <button type="button" class="btn" (click)="reloadCurrentView()">
+          {{ i18n.t('tryAgain') }}
+        </button>
+        @if (isSearching || isFiltering) {
+          <button type="button" class="btn btn-secondary" (click)="clearFilters()">
+            {{ i18n.t('backToNowPlaying') }}
+          </button>
+        }
       </div>
     </div>
-  </div>
-
-  <!-- Pagination Controls -->
-  <div class="pagination">
-    <button
-      class="pagination-btn"
-      (click)="prevPage()"
-      [disabled]="currentPage === 1"
-    >
-      ‹
-    </button>
-
-    <!-- Page Numbers - Dynamic -->
-    <div class="page-numbers">
-      <button
-        class="page-number"
-        [class.active]="currentPage === page"
-        *ngFor="let page of getPageNumbers()"
-        (click)="goToPage(page)"
-      >
-        {{ page }}
-      </button>
-      <span class="page-info" *ngIf="totalPages > 10">...</span>
+  } @else {
+    <p class="visually-hidden" role="status">{{ i18n.t('loading') }}</p>
+    <div class="skeleton-grid" aria-hidden="true">
+      @for (item of skeletonItems; track item) {
+        <div class="skeleton-item">
+          <div class="bone skeleton-poster"></div>
+          <div class="bone skeleton-line"></div>
+          <div class="bone skeleton-line short"></div>
+        </div>
+      }
     </div>
-
-    <!-- Page Info -->
-    <span class="pagination-info">{{ currentPage }} / {{ totalPages }}</span>
-
-    <button 
-      class="pagination-btn" 
-      (click)="nextPage()"
-      [disabled]="currentPage === totalPages"
-    >
-      ›
-    </button>
-  </div>
+  }
 </div>

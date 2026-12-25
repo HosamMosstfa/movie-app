@@ -1,178 +1,240 @@
-<div class="details-container">
-  <!-- Movie Details Card -->
-  <div class="details-card" *ngIf="movies.movieDetails$ | async as movieDetails">
-    <div class="details-content">
-      <!-- Left: Poster Section -->
-      <div class="poster-section">
-        <div class="poster-wrapper">
-          <img
-            *ngIf="movieDetails.poster_path"
-            [src]="'https://image.tmdb.org/t/p/w342' + movieDetails.poster_path"
-            [alt]="movieDetails.title"
-            class="poster-image"
-          />
-          <img
-            *ngIf="!movieDetails.poster_path"
-            src="https://via.placeholder.com/300x450?text=No+Image"
-            [alt]="movieDetails.title"
-            class="poster-image"
-          />
-
-          <!-- Rating Badge -->
-          <div class="rating-badge">
-            <div class="stars">
-              <span class="star" *ngFor="let i of [1, 2, 3, 4, 5]">
-                {{ i <= (movieDetails.vote_average / 2) ? '★' : '☆' }}
-              </span>
-            </div>
-            <p class="vote-count">{{ movieDetails.vote_count }}</p>
+<div class="container page">
+  @if (invalidId) {
+    <div class="state" role="alert">
+      <div class="state-icon"><app-icon name="film"></app-icon></div>
+      <h1>{{ i18n.t('movieNotFound') }}</h1>
+      <p>{{ i18n.t('movieLinkInvalid') }}</p>
+      <div class="state-actions">
+        <a routerLink="/home" class="btn">
+          <app-icon name="arrow-start" class="dir-icon"></app-icon>
+          {{ i18n.t('backToHome') }}
+        </a>
+      </div>
+    </div>
+  } @else if (movies.movieDetails$ | async; as movie) {
+    <section class="hero" [class.hero-plain]="!movie.backdrop_path">
+      @if (movie.backdrop_path) {
+        <img class="hero-img" [src]="backdropUrl(movie)" alt="" />
+        <div class="hero-overlay"></div>
+      }
+      <div class="hero-body">
+        <div class="hero-poster">
+          <img [src]="posterUrl(movie)" [alt]="i18n.t('posterAlt', { title: movie.title })" />
+        </div>
+        <div class="hero-text">
+          @if (detailsGenres(movie)) {
+            <p class="hero-eyebrow">{{ detailsGenres(movie) }}</p>
+          }
+          <h1>{{ movie.title }}</h1>
+          @if (movie.tagline) {
+            <p class="tagline">{{ movie.tagline }}</p>
+          }
+          <p class="hero-meta">
+            <span class="hero-rating" [attr.aria-label]="ratingLabel(movie)">
+              <app-icon name="star" [filled]="true"></app-icon>
+              {{ i18n.formatRating(movie.vote_average) }}
+            </span>
+            <span>{{ i18n.t('votes', { count: movie.vote_count }) }}</span>
+            @if (movie.release_date) {
+              <span>{{ i18n.formatYear(movie.release_date) }}</span>
+            }
+            @if (movie.runtime) {
+              <span>{{ i18n.t('minutes', { count: movie.runtime }) }}</span>
+            }
+          </p>
+          <div class="hero-actions">
+            <button
+              type="button"
+              class="btn"
+              [attr.aria-pressed]="isInWishlist(movie.id)"
+              [attr.aria-label]="
+                i18n.t(isInWishlist(movie.id) ? 'removeFromWishlist' : 'addToWishlist', {
+                  title: movie.title,
+                })
+              "
+              (click)="onToggleWishlist(movie)"
+            >
+              <app-icon name="heart" [filled]="isInWishlist(movie.id)"></app-icon>
+              {{
+                i18n.t(isInWishlist(movie.id) ? 'removeFromWishlistShort' : 'addToWishlistShort')
+              }}
+            </button>
+            @if (officialTrailer) {
+              <button type="button" class="btn hero-btn-alt" (click)="scrollToTrailer()">
+                <app-icon name="play" [filled]="true"></app-icon>
+                {{ i18n.t('watchTrailer') }}
+              </button>
+            }
+            <button type="button" class="btn hero-btn-alt" (click)="goBack()">
+              <app-icon name="arrow-start" class="dir-icon"></app-icon>
+              {{ i18n.t('back') }}
+            </button>
           </div>
+          @if (isInWishlist(movie.id)) {
+            <p class="in-wishlist-note">
+              <app-icon name="check"></app-icon>
+              {{ i18n.t('inWishlist') }}
+            </p>
+          }
         </div>
       </div>
+    </section>
 
-      <!-- Right: Movie Info Section -->
-      <div class="movie-info-section">
-        <!-- Title -->
-        <h1 class="movie-title">{{ movieDetails.title }}</h1>
+    <section class="content">
+      <p class="overview">{{ movie.overview || i18n.t('noOverview') }}</p>
 
-        <!-- Rating and Actions Row -->
-        <div class="rating-actions">
-          <div class="rating-display">
-            <span class="stars-inline">
-              <span class="star" *ngFor="let i of [1, 2, 3, 4, 5]">
-                {{ i <= (movieDetails.vote_average / 2) ? '★' : '☆' }}
-              </span>
-            </span>
-            <span class="vote-count-inline">{{ movieDetails.vote_count }}</span>
+      <dl class="meta-grid">
+        @if (movie.runtime) {
+          <div class="meta-item">
+            <dt>{{ i18n.t('duration') }}</dt>
+            <dd>{{ i18n.t('minutes', { count: movie.runtime }) }}</dd>
           </div>
-
-          <!-- Action Buttons -->
-          <div class="action-buttons">
-            <button class="btn btn-action" title="Add to favorites">
-              Action
-            </button>
-            <button class="btn btn-close" title="Close">
-              Close
-            </button>
-            <button class="btn btn-trailer" title="Watch Trailer">
-              Trailer
-            </button>
+        }
+        @if (movie.release_date) {
+          <div class="meta-item">
+            <dt>{{ i18n.t('releaseDate') }}</dt>
+            <dd>{{ i18n.formatDate(movie.release_date) }}</dd>
           </div>
+        }
+        @if (detailsGenres(movie)) {
+          <div class="meta-item">
+            <dt>{{ i18n.t('genres') }}</dt>
+            <dd>{{ detailsGenres(movie) }}</dd>
+          </div>
+        }
+        <div class="meta-item">
+          <dt>{{ i18n.t('spokenLanguage') }}</dt>
+          <dd>{{ spokenLanguages(movie) }}</dd>
         </div>
+      </dl>
 
-        <!-- Trailer Section -->
-        <div class="trailer-section" *ngIf="officialTrailer">
-          <h3 class="trailer-title">Official Trailer</h3>
-          <div class="trailer-container">
-            <div *ngIf="loadingTrailer" class="trailer-loading">
-              <p>Loading trailer...</p>
-            </div>
+      @if (movie.production_companies.length || movie.homepage) {
+        <div class="studio-row">
+          @if (movie.production_companies.length) {
+            <span class="studio">
+              @if (movie.production_companies[0].logo_path) {
+                <img
+                  class="studio-logo"
+                  [src]="'https://image.tmdb.org/t/p/w200' + movie.production_companies[0].logo_path"
+                  [alt]="movie.production_companies[0].name"
+                />
+              }
+              <span class="studio-name">{{ movie.production_companies[0].name }}</span>
+            </span>
+          }
+          @if (movie.homepage) {
+            <a
+              class="btn btn-secondary"
+              [href]="movie.homepage"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <app-icon name="external"></app-icon>
+              {{ i18n.t('website') }}
+            </a>
+          }
+        </div>
+      }
+    </section>
+
+    @if (officialTrailer || loadingTrailer) {
+      <section class="trailer" id="trailer-section">
+        <h2>{{ i18n.t('officialTrailer') }}</h2>
+        <div class="trailer-frame">
+          @if (loadingTrailer) {
+            <p class="trailer-loading" role="status">
+              <span class="spinner" aria-hidden="true"></span>
+              {{ i18n.t('loadingTrailer') }}
+            </p>
+          } @else if (trailerUrl) {
             <iframe
-              *ngIf="!loadingTrailer && trailerUrl"
               [src]="trailerUrl"
-              class="trailer-iframe"
               allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
               allowfullscreen
-              title="Movie Trailer"
+              [title]="i18n.t('trailerTitle', { title: movie.title })"
             ></iframe>
-          </div>
+          }
         </div>
+      </section>
+    }
 
-        <!-- Description -->
-        <p class="movie-description">{{ movieDetails.overview }}</p>
-
-        <!-- Metadata -->
-        <div class="movie-metadata">
-          <div class="metadata-item">
-            <span class="label">Duration</span>
-            <span class="value">{{ movieDetails.runtime }} mins</span>
+    @if (movies.MovieRecommendation$ | async; as recommendations) {
+      @if (recommendations.results.length) {
+        <section class="recommendations">
+          <h2>{{ i18n.t('recommendations') }}</h2>
+          <div class="movies-grid">
+            @for (rec of recommendations.results; track rec.id) {
+              <article class="movie-card">
+                <div class="poster-wrap">
+                  <a
+                    [routerLink]="['/details', rec.id]"
+                    [attr.aria-label]="i18n.t('viewDetailsFor', { title: rec.title })"
+                  >
+                    <img
+                      [src]="posterUrl(rec)"
+                      [alt]="i18n.t('posterAlt', { title: rec.title })"
+                      loading="lazy"
+                    />
+                  </a>
+                  <span class="rating-badge" [attr.aria-label]="ratingLabel(rec)">
+                    <app-icon name="star" [filled]="true"></app-icon>
+                    {{ i18n.formatRating(rec.vote_average) }}
+                  </span>
+                  <button
+                    type="button"
+                    class="wishlist-btn"
+                    [class.in-wishlist]="isInWishlist(rec.id)"
+                    [attr.aria-pressed]="isInWishlist(rec.id)"
+                    [attr.aria-label]="
+                      i18n.t(isInWishlist(rec.id) ? 'removeFromWishlist' : 'addToWishlist', {
+                        title: rec.title,
+                      })
+                    "
+                    [title]="
+                      wishlistService.getCurrentUserId()
+                        ? i18n.t('toggleWishlist')
+                        : i18n.t('pleaseLoginFirst')
+                    "
+                    (click)="onToggleWishlist(rec)"
+                  >
+                    <app-icon name="heart" [filled]="isInWishlist(rec.id)"></app-icon>
+                  </button>
+                </div>
+                <div class="movie-info">
+                  <h3 class="movie-title">
+                    <a [routerLink]="['/details', rec.id]">{{ rec.title }}</a>
+                  </h3>
+                  @if (rec.release_date) {
+                    <p class="movie-meta">{{ i18n.formatYear(rec.release_date) }}</p>
+                  }
+                  @if (genreNamesFor(rec)) {
+                    <p class="movie-genres">{{ genreNamesFor(rec) }}</p>
+                  }
+                </div>
+              </article>
+            }
           </div>
-          <div class="metadata-item">
-            <span class="label">Languages</span>
-            <span class="value">
-              {{ (movieDetails.spoken_languages && movieDetails.spoken_languages.length > 0) 
-                ? movieDetails.spoken_languages[0].english_name 
-                : 'N/A' }}
-            </span>
-          </div>
-        </div>
-
-        <!-- Studio/Production Company -->
-        <div class="studio-section" *ngIf="movieDetails.production_companies && movieDetails.production_companies.length > 0">
-          <div class="studio-logo">
-            <img
-              *ngIf="movieDetails.production_companies[0].logo_path"
-              [src]="'https://image.tmdb.org/t/p/w200' + movieDetails.production_companies[0].logo_path"
-              [alt]="movieDetails.production_companies[0].name"
-              class="studio-logo-image"
-            />
-            <span *ngIf="!movieDetails.production_companies[0].logo_path" class="studio-name">
-              {{ movieDetails.production_companies[0].name }}
-            </span>
-          </div>
-        </div>
-
-        <!-- Website Link -->
-        <p class="website-link" *ngIf="movieDetails.homepage">
-          <a [href]="movieDetails.homepage" target="_blank" class="link-icon">
-            🔗 Website
-          </a>
-        </p>
-      </div>
-
-      <!-- Favorite Button (Top Right) -->
-      <button
-        class="btn-favorite"
-        title="Add to favorites"
-        (click)="onToggleWishlist(movieDetails); $event.stopPropagation()"
-        [attr.aria-disabled]="movieDetails?.id && !isInWishlist(movieDetails.id) && !wishlistService.getCurrentUserId() ? 'true' : null"
-        [ngClass]="movieDetails?.id && isInWishlist(movieDetails.id) ? 'in-wishlist' : ''"
-      >
-        ♡
-      </button>
-    </div>
-  </div>
-
-  <!-- Recommendations Section -->
-  <div class="recommendations-wrapper" *ngIf="movies.MovieRecommendation$ | async as recommendations">
-    <div *ngIf="recommendations.results && recommendations.results.length > 0">
-      <h2 class="recommendations-title">Recommendations</h2>
-
-      <div class="recommendations-grid">
-        <div
-          *ngFor="let movie of recommendations.results"
-          class="rec-card"
-          (click)="navigateToMovie(movie.id)"
-        >
-          <!-- Poster -->
-          <div class="rec-poster-wrapper">
-            <img
-              *ngIf="movie.poster_path"
-              [src]="'https://image.tmdb.org/t/p/w342' + movie.poster_path"
-              [alt]="movie.title"
-            />
-            <img
-              *ngIf="!movie.poster_path"
-              src="https://via.placeholder.com/200x300?text=No+Image"
-              [alt]="movie.title"
-            />
-
-            <!-- Rating Circle -->
-            <div class="rating-circle-wrapper">
-              <app-rating-circle
-                [rating]="movie.vote_average"
-                [maxRating]="10"
-              ></app-rating-circle>
-            </div>
-          </div>
-
-          <!-- Movie Title and Date -->
-          <div class="rec-info">
-            <h3 class="rec-title">{{ movie.title }}</h3>
-            <p class="rec-date">{{ movie.release_date | date : 'MMM d, yyyy' }}</p>
-          </div>
-        </div>
+        </section>
+      }
+    }
+  } @else if (movies.error$ | async; as error) {
+    <div class="state" role="alert">
+      <div class="state-icon"><app-icon name="film"></app-icon></div>
+      <h1>{{ i18n.t('movieNotFound') }}</h1>
+      <p>{{ errorText(error) }}</p>
+      <div class="state-actions">
+        <button type="button" class="btn" (click)="loadMovieContent()">
+          {{ i18n.t('tryAgain') }}
+        </button>
+        <a routerLink="/home" class="btn btn-secondary">{{ i18n.t('backToHome') }}</a>
       </div>
     </div>
-  </div>
+  } @else {
+    <div class="loading" role="status" aria-busy="true">
+      <p class="visually-hidden">{{ i18n.t('loadingDetails') }}</p>
+      <div class="bone hero-bone" aria-hidden="true"></div>
+      <div class="bone line-bone" aria-hidden="true"></div>
+      <div class="bone line-bone short" aria-hidden="true"></div>
+    </div>
+  }
 </div>

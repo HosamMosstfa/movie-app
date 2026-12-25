@@ -14,6 +14,7 @@ import {
   _registerComponent,
   _removeServiceInstance,
   _serverApps,
+  _setTrustedScriptSrc,
   deleteApp,
   getApp,
   getApps,
@@ -22,12 +23,12 @@ import {
   onLog,
   registerVersion,
   setLogLevel
-} from "./chunk-7LUOZOLM.js";
+} from "./chunk-H2IEGNE5.js";
 import "./chunk-5K356HEJ.js";
 
 // node_modules/firebase/app/dist/esm/index.esm.js
 var name = "firebase";
-var version = "12.5.0";
+var version = "13.5.1";
 registerVersion(name, version, "app");
 export {
   FirebaseError,
@@ -45,6 +46,7 @@ export {
   _registerComponent,
   _removeServiceInstance,
   _serverApps,
+  _setTrustedScriptSrc,
   deleteApp,
   getApp,
   getApps,

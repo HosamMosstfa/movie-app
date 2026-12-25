@@ -1,44 +1,178 @@
+<div class="auth-page">
+  <aside class="auth-aside">
+    <a class="auth-brand" routerLink="/home">
+      <app-icon name="film" />
+      <span>{{ i18n.t('appName') }}</span>
+    </a>
+    <div class="auth-aside-copy">
+      <h2>{{ i18n.t('authSideTitle') }}</h2>
+      <p>{{ i18n.t('authSideText') }}</p>
+      <ul class="auth-points">
+        <li><app-icon name="heart"></app-icon>{{ i18n.t('authPointWishlist') }}</li>
+        <li><app-icon name="globe"></app-icon>{{ i18n.t('authPointLanguage') }}</li>
+        <li><app-icon name="moon"></app-icon>{{ i18n.t('authPointTheme') }}</li>
+      </ul>
+    </div>
+  </aside>
 
-<div class="body bg-light d-flex align-items-center justify-content-center vh-100">
+  <div class="auth-main">
+    <div class="auth-tools">
+      <a class="auth-mobile-brand" routerLink="/home">
+        <app-icon name="film" />
+        <span>{{ i18n.t('appName') }}</span>
+      </a>
+      <div class="segmented" role="group" [attr.aria-label]="i18n.t('language')">
+        <button
+          type="button"
+          [attr.aria-pressed]="i18n.current() === 'en'"
+          (click)="setLanguage('en')"
+        >
+          {{ i18n.t('english') }}
+        </button>
+        <button
+          type="button"
+          [attr.aria-pressed]="i18n.current() === 'ar'"
+          (click)="setLanguage('ar')"
+        >
+          {{ i18n.t('arabic') }}
+        </button>
+      </div>
+      <button
+        type="button"
+        class="icon-btn"
+        [attr.aria-label]="i18n.t(theme.isDark() ? 'switchToLight' : 'switchToDark')"
+        (click)="toggleTheme()"
+      >
+        <app-icon [name]="theme.isDark() ? 'sun' : 'moon'" />
+      </button>
+    </div>
 
+    <div class="auth-card">
+      <h1>{{ i18n.t('registerTitle') }}</h1>
+      <p class="auth-subtitle">{{ i18n.t('registerSubtitle') }}</p>
 
-<div class="card shadow-lg p-4 register-card">
-<h2 class="text-center mb-4">Create Account</h2>
+      <form #registerForm="ngForm" (ngSubmit)="submitRegister()" novalidate>
+        <div class="field">
+          <label for="register-name">{{ i18n.t('fullName') }}</label>
+          <input
+            class="input"
+            type="text"
+            id="register-name"
+            name="username"
+            autocomplete="name"
+            [placeholder]="i18n.t('namePlaceholder')"
+            required
+            minlength="2"
+            [(ngModel)]="username"
+            #nameRef="ngModel"
+            [attr.aria-invalid]="nameRef.touched && nameRef.invalid ? true : null"
+            [attr.aria-describedby]="
+              nameRef.touched && nameRef.invalid ? 'register-name-error' : null
+            "
+          />
+          @if (nameRef.touched && nameRef.invalid) {
+            <p class="field-error" id="register-name-error">{{ i18n.t('nameRequired') }}</p>
+          }
+        </div>
 
+        <div class="field">
+          <label for="register-email">{{ i18n.t('emailAddress') }}</label>
+          <input
+            class="input"
+            type="email"
+            id="register-email"
+            name="email"
+            dir="ltr"
+            autocomplete="email"
+            [placeholder]="i18n.t('emailPlaceholder')"
+            required
+            pattern="^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$"
+            [(ngModel)]="emailAddress"
+            #emailRef="ngModel"
+            [attr.aria-invalid]="emailRef.touched && emailRef.invalid ? true : null"
+            [attr.aria-describedby]="
+              emailRef.touched && emailRef.invalid ? 'register-email-error' : null
+            "
+          />
+          @if (emailRef.touched && emailRef.invalid) {
+            <p class="field-error" id="register-email-error">
+              {{ i18n.t(emailRef.errors?.['required'] ? 'emailRequired' : 'emailInvalid') }}
+            </p>
+          }
+        </div>
 
-<form>
-<div class="mb-3">
-<label class="form-label">Full Name</label>
-<input type="text" class="form-control" placeholder="Enter your name" required />
-</div>
+        <div class="field">
+          <label for="register-password">{{ i18n.t('password') }}</label>
+          <input
+            class="input"
+            type="password"
+            id="register-password"
+            name="password"
+            autocomplete="new-password"
+            [placeholder]="i18n.t('passwordPlaceholder')"
+            required
+            minlength="6"
+            [(ngModel)]="Password"
+            #pwdRef="ngModel"
+            [attr.aria-invalid]="pwdRef.touched && pwdRef.invalid ? true : null"
+            [attr.aria-describedby]="
+              pwdRef.touched && pwdRef.invalid ? 'register-password-error' : null
+            "
+          />
+          @if (pwdRef.touched && pwdRef.invalid) {
+            <p class="field-error" id="register-password-error">
+              {{ i18n.t(pwdRef.errors?.['required'] ? 'passwordRequired' : 'passwordMin') }}
+            </p>
+          }
+        </div>
 
+        <div class="field">
+          <label for="register-confirm">{{ i18n.t('confirmPassword') }}</label>
+          <input
+            class="input"
+            type="password"
+            id="register-confirm"
+            name="confirmPassword"
+            autocomplete="new-password"
+            [placeholder]="i18n.t('confirmPlaceholder')"
+            required
+            [(ngModel)]="confirmPassword"
+            #confirmRef="ngModel"
+            [attr.aria-invalid]="
+              confirmRef.touched && confirmPassword !== Password ? true : null
+            "
+            [attr.aria-describedby]="
+              confirmRef.touched && confirmPassword !== Password
+                ? 'register-confirm-error'
+                : null
+            "
+          />
+          @if (confirmRef.touched && confirmPassword !== Password) {
+            <p class="field-error" id="register-confirm-error">
+              {{ i18n.t('passwordsDoNotMatch') }}
+            </p>
+          }
+        </div>
 
-<div class="mb-3">
-<label class="form-label">Email</label>
-<input type="email" class="form-control" placeholder="Enter your email" required />
-</div>
+        <button
+          type="submit"
+          class="btn submit-btn"
+          [disabled]="registerForm.invalid || confirmPassword !== Password || isSubmitting"
+          [attr.aria-busy]="isSubmitting ? true : null"
+        >
+          @if (isSubmitting) {
+            <span class="spinner" aria-hidden="true"></span>
+            {{ i18n.t('creatingAccount') }}
+          } @else {
+            {{ i18n.t('createAccount') }}
+          }
+        </button>
+      </form>
 
-
-<div class="mb-3">
-<label class="form-label">Password</label>
-<input type="password" class="form-control" placeholder="Enter your password" required />
-</div>
-
-
-<div class="mb-3">
-<label class="form-label">Confirm Password</label>
-<input type="password" class="form-control" placeholder="Re-enter password" required />
-</div>
-
-
-<button type="submit" class="btn btn-dark w-100" (click)="navigateToHome()">Register</button>
-</form>
-
-
-<p class="text-center mt-3">
-Already have an account? <a (click)="navigateToLogin()" class="text-decoration-none">Login</a>
-</p>
-</div>
-
-
+      <p class="auth-switch">
+        {{ i18n.t('alreadyHaveAccount') }}
+        <button type="button" (click)="navigateToLogin()">{{ i18n.t('login') }}</button>
+      </p>
+    </div>
+  </div>
 </div>

@@ -1,85 +1,127 @@
-<div class="container">
-  <!-- Page Title -->
-  <div class="page-header">
-    <h1>My Wishlist</h1>
-    <p class="subtitle">Movies I want to watch</p>
-  </div>
-
-  <!-- Empty Wishlist Message -->
-  <div *ngIf="wishlistMovies.length === 0" class="empty-state">
-    <i class="fa-solid fa-heart-broken"></i>
-    <h2>Your wishlist is empty</h2>
-    <p>Start adding movies to your wishlist!</p>
-    <a href="/home" class="btn btn-primary">
-      <i class="fa-solid fa-film me-2"></i> Discover Movies
-    </a>
-  </div>
-
-  <!-- Wishlist Movies -->
-  <div *ngIf="wishlistMovies.length > 0">
-    <!-- Clear All Button -->
-    <div class="wishlist-actions">
-      <span class="movie-count">{{ wishlistMovies.length }} movie(s)</span>
-      <button class="btn btn-danger" (click)="clearAllWishlist()">
-        <i class="fa-solid fa-trash me-1"></i> Clear All
-      </button>
+<div class="container page">
+  <header class="head">
+    <div class="head-text">
+      <p class="eyebrow">{{ i18n.t('myWishlist') }}</p>
+      <h1>{{ i18n.t('wishlistTitle') }}</h1>
+      <p class="muted head-sub">{{ i18n.t('wishlistSubtitle') }}</p>
     </div>
+    @if (wishlistMovies.length > 0) {
+      <div class="head-actions">
+        <span class="count-chip">
+          <app-icon name="heart" [filled]="true"></app-icon>
+          {{ countLabel() }}
+        </span>
+        <button #clearAllBtn type="button" class="btn btn-danger" (click)="clearAllWishlist()">
+          <app-icon name="trash"></app-icon>
+          {{ i18n.t('clearAll') }}
+        </button>
+      </div>
+    }
+  </header>
 
-    <!-- Movies Grid -->
-    <div class="wishlist-grid">
-      <div
-        *ngFor="let movie of wishlistMovies"
-        class="wishlist-card"
-      >
-        <!-- Poster -->
-        <div class="poster-wrapper" (click)="navigateToDetails(movie.id)">
-          <img
-            *ngIf="movie.poster_path"
-            [src]="'https://image.tmdb.org/t/p/w500' + movie.poster_path"
-            [alt]="movie.title"
-          />
-          <img
-            *ngIf="!movie.poster_path"
-            src="https://via.placeholder.com/300x450?text=No+Image"
-            [alt]="movie.title"
-          />
-          <!-- Rating Badge -->
-          <div class="rating">
-            {{ movie.vote_average.toFixed(1) }}
+  @if (wishlistMovies.length === 0) {
+    <div class="state">
+      <div class="state-icon"><app-icon name="heart"></app-icon></div>
+      <h2>{{ i18n.t('wishlistEmptyTitle') }}</h2>
+      <p>{{ i18n.t('wishlistEmptyText') }}</p>
+      <div class="state-actions">
+        <a routerLink="/home" class="btn">
+          <app-icon name="film"></app-icon>
+          {{ i18n.t('discoverMovies') }}
+        </a>
+      </div>
+    </div>
+  } @else {
+    <div class="movies-grid wishlist-grid">
+      @for (movie of wishlistMovies; track movie.id) {
+        <article class="movie-card wishlist-card">
+          <div class="poster-wrap">
+            <a
+              [routerLink]="['/details', movie.id]"
+              [attr.aria-label]="i18n.t('viewDetailsFor', { title: movie.title })"
+            >
+              <img
+                [src]="posterUrl(movie)"
+                [alt]="i18n.t('posterAlt', { title: movie.title })"
+                loading="lazy"
+              />
+            </a>
+            <span class="rating-badge" [attr.aria-label]="ratingLabel(movie)">
+              <app-icon name="star" [filled]="true"></app-icon>
+              {{ i18n.formatRating(movie.vote_average) }}
+            </span>
           </div>
-        </div>
+          <div class="movie-info card-body">
+            <h2 class="movie-title">
+              <a [routerLink]="['/details', movie.id]">{{ movie.title }}</a>
+            </h2>
+            @if (movie.release_date) {
+              <p class="movie-meta">{{ i18n.formatYear(movie.release_date) }}</p>
+            }
+            <p class="overview muted">{{ movie.overview || i18n.t('noOverview') }}</p>
+            <div class="card-actions">
+              <a
+                class="btn btn-secondary btn-sm card-btn"
+                [routerLink]="['/details', movie.id]"
+                [attr.aria-label]="i18n.t('viewDetailsFor', { title: movie.title })"
+              >
+                {{ i18n.t('details') }}
+                <app-icon name="arrow-end" class="dir-icon"></app-icon>
+              </a>
+              <button
+                type="button"
+                class="btn btn-danger btn-sm card-btn"
+                [attr.aria-label]="i18n.t('removeFromWishlist', { title: movie.title })"
+                (click)="removeFromWishlist(movie.id)"
+              >
+                <app-icon name="trash"></app-icon>
+                {{ i18n.t('remove') }}
+              </button>
+            </div>
+          </div>
+        </article>
+      }
+    </div>
+  }
+</div>
 
-        <!-- Movie Info -->
-        <div class="movie-info">
-          <h3 (click)="navigateToDetails(movie.id)" class="movie-title">
-            {{ movie.title }}
-          </h3>
-          <p class="release-date">
-            {{ movie.release_date | date : 'MMM d, y' }}
-          </p>
-          <p class="overview">
-            {{ movie.overview | slice:0:80 }}...
-          </p>
-        </div>
-
-        <!-- Remove Button -->
-        <div class="card-actions">
-          <button
-            class="btn btn-remove"
-            (click)="removeFromWishlist(movie.id)"
-            title="Remove from wishlist"
-          >
-            <i class="fa-solid fa-heart"></i> Remove
-          </button>
-          <button
-            class="btn btn-details"
-            (click)="navigateToDetails(movie.id)"
-            title="View details"
-          >
-            <i class="fa-solid fa-arrow-right"></i> Details
-          </button>
-        </div>
+@if (confirmClearOpen) {
+  <div class="modal-backdrop" (click)="cancelClearAll()" (keydown.escape)="cancelClearAll()">
+    <div
+      class="modal-panel"
+      role="alertdialog"
+      aria-modal="true"
+      aria-labelledby="clear-wishlist-title"
+      aria-describedby="clear-wishlist-text"
+      (click)="$event.stopPropagation()"
+    >
+      <div class="modal-head">
+        <h2 id="clear-wishlist-title">{{ i18n.t('clearWishlistConfirm') }}</h2>
+        <button
+          type="button"
+          class="icon-btn"
+          (click)="cancelClearAll()"
+          [attr.aria-label]="i18n.t('close')"
+          [title]="i18n.t('close')"
+        >
+          <app-icon name="x"></app-icon>
+        </button>
+      </div>
+      <p id="clear-wishlist-text">{{ countLabel() }} · {{ i18n.t('wishlistSubtitle') }}</p>
+      <div class="modal-actions">
+        <button
+          #cancelClearBtn
+          type="button"
+          class="btn btn-secondary"
+          (click)="cancelClearAll()"
+        >
+          {{ i18n.t('back') }}
+        </button>
+        <button type="button" class="btn btn-danger" (click)="confirmClearAllWishlist()">
+          <app-icon name="trash"></app-icon>
+          {{ i18n.t('clearAll') }}
+        </button>
       </div>
     </div>
   </div>
-</div>
+}

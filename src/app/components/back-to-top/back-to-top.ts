@@ -1,103 +1,88 @@
 import { Component, HostListener, OnInit, inject } from '@angular/core';
-import { CommonModule } from '@angular/common';
-import { ThemeService } from '../../shared/theme.service';
+import { LanguageService } from '../../shared/language.service';
+import { IconComponent } from '../icon/icon';
 
 @Component({
   selector: 'app-back-to-top',
-  imports: [CommonModule],
+  imports: [IconComponent],
   template: `
-    <button 
-      class="back-to-top"
-      *ngIf="isVisible"
-      (click)="scrollToTop()"
-      title="Back to Top"
-      [class.dark-mode]="isDarkMode"
-    >
-      <i class="fa-solid fa-arrow-up"></i>
-    </button>
+    @if (isVisible) {
+      <button
+        type="button"
+        class="back-to-top"
+        [attr.aria-label]="i18n.t('backToTop')"
+        [title]="i18n.t('backToTop')"
+        (click)="scrollToTop()"
+      >
+        <app-icon name="arrow-up" />
+      </button>
+    }
   `,
-  styles: [`
-    .back-to-top {
-      position: fixed;
-      bottom: 30px;
-      right: 30px;
-      width: 50px;
-      height: 50px;
-      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-      color: white;
-      border: none;
-      border-radius: 50%;
-      font-size: 20px;
-      cursor: pointer;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      z-index: 999;
-      transition: all 0.3s ease;
-      box-shadow: 0 4px 12px rgba(102, 126, 234, 0.4);
-      animation: slideUp 0.3s ease-out;
-    }
-
-    .back-to-top:hover {
-      transform: translateY(-5px);
-      box-shadow: 0 8px 20px rgba(102, 126, 234, 0.6);
-    }
-
-    .back-to-top:active {
-      transform: translateY(-2px);
-    }
-
-    .back-to-top.dark-mode {
-      background: linear-gradient(135deg, #00d4ff 0%, #0099cc 100%);
-      box-shadow: 0 4px 12px rgba(0, 212, 255, 0.4);
-    }
-
-    .back-to-top.dark-mode:hover {
-      box-shadow: 0 8px 20px rgba(0, 212, 255, 0.6);
-    }
-
-    @keyframes slideUp {
-      from {
-        opacity: 0;
-        transform: translateY(20px);
+  styles: [
+    `
+      .back-to-top {
+        position: fixed;
+        inset-block-end: 24px;
+        inset-inline-end: 24px;
+        z-index: 900;
+        display: grid;
+        place-items: center;
+        width: 48px;
+        height: 48px;
+        border: 1px solid var(--line-strong);
+        border-radius: 50%;
+        background: var(--surface);
+        color: var(--text);
+        font-size: 20px;
+        box-shadow: var(--shadow-sm);
+        transition: background 0.18s, border-color 0.18s, color 0.18s, transform 0.18s;
+        animation: back-to-top-in 0.22s ease-out;
       }
-      to {
-        opacity: 1;
+
+      .back-to-top:hover {
+        background: var(--accent);
+        border-color: var(--accent);
+        color: var(--on-accent);
+        transform: translateY(-2px);
+      }
+
+      .back-to-top:active {
         transform: translateY(0);
       }
-    }
 
-    @media (max-width: 768px) {
-      .back-to-top {
-        width: 40px;
-        height: 40px;
-        font-size: 16px;
-        bottom: 20px;
-        right: 20px;
+      @keyframes back-to-top-in {
+        from {
+          opacity: 0;
+          transform: translateY(10px);
+        }
       }
-    }
-  `]
+
+      @media (max-width: 640px) {
+        .back-to-top {
+          inset-block-end: 18px;
+          inset-inline-end: 18px;
+          width: 44px;
+          height: 44px;
+        }
+      }
+    `,
+  ],
 })
 export class BackToTopComponent implements OnInit {
-  isVisible: boolean = false;
-  isDarkMode: boolean = false;
-  private themeService = inject(ThemeService);
+  public i18n = inject(LanguageService);
+  isVisible = false;
 
   ngOnInit(): void {
-    this.themeService.darkMode$.subscribe(isDark => {
-      this.isDarkMode = isDark;
-    });
+    this.onScroll();
   }
 
-  @HostListener('window:scroll', [])
+  @HostListener('window:scroll')
   onScroll(): void {
-    this.isVisible = window.pageYOffset > 300;
+    this.isVisible = window.scrollY > 300;
   }
 
   scrollToTop(): void {
-    window.scrollTo({
-      top: 0,
-      behavior: 'smooth'
-    });
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    window.scrollTo({ top: 0, behavior: reduced ? 'auto' : 'smooth' });
   }
 }

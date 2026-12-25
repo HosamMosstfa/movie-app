@@ -1,1 +1,20 @@
-<p>not-found works!</p>
+<div class="container page">
+  <div class="state not-found">
+    <p class="not-found-code" aria-hidden="true">
+      {{ i18n.formatNumber(404, { useGrouping: false }) }}
+    </p>
+    <div class="state-icon"><app-icon name="search" /></div>
+    <h1>{{ i18n.t('notFoundTitle') }}</h1>
+    <p>{{ i18n.t('notFoundText') }}</p>
+    <div class="state-actions">
+      <a routerLink="/home" class="btn">
+        <app-icon name="home" />
+        {{ i18n.t('backToHome') }}
+      </a>
+      <a routerLink="/wishlist" class="btn btn-secondary">
+        <app-icon name="heart" />
+        {{ i18n.t('openWishlist') }}
+      </a>
+    </div>
+  </div>
+</div>

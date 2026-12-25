@@ -1,125 +1,233 @@
-
-
-<nav class="navbar navbar-expand-lg sticky-top navbar-dark shadow-lg">
-  <div class="container-fluid">
-    <!-- Brand Logo -->
-    <a class="navbar-brand d-flex align-items-center fw-bold" (click)="navigateToHome()">
-      <i class="fa-solid fa-film me-2"></i>
-      <span>Movie<span class="brand-accent">App</span></span>
+<header class="site-header">
+  <div class="container header-inner">
+    <a class="brand" routerLink="/home" (click)="closeMenus()">
+      <span class="brand-mark"><app-icon name="film" /></span>
+      <span class="brand-name">{{ i18n.t('appName') }}</span>
     </a>
 
-    <!-- Toggle Button for Mobile -->
-    <button
-      class="navbar-toggler"
-      type="button"
-      data-bs-toggle="collapse"
-      data-bs-target="#mainNav"
-      aria-controls="mainNav"
-      aria-expanded="false"
-      aria-label="Toggle navigation"
-    >
-      <span class="navbar-toggler-icon"></span>
-    </button>
+    <nav class="primary-nav" [attr.aria-label]="i18n.t('menuLabel')">
+      <a
+        class="nav-link"
+        routerLink="/home"
+        [class.active]="isActive('/home')"
+        [attr.aria-current]="isActive('/home') ? 'page' : null"
+      >
+        <app-icon name="home" />
+        {{ i18n.t('home') }}
+      </a>
+      <button
+        type="button"
+        class="nav-link"
+        [class.active]="isActive('/wishlist')"
+        [attr.aria-current]="isActive('/wishlist') ? 'page' : null"
+        [attr.aria-label]="
+          wishlistCount > 0
+            ? i18n.t('wishlist') + ' — ' + i18n.t('moviesInWishlist', { count: wishlistCount })
+            : currentUser
+              ? i18n.t('wishlist')
+              : i18n.t('loginToOpenWishlist')
+        "
+        [title]="currentUser ? null : i18n.t('loginToOpenWishlist')"
+        (click)="navigateToWishlist()"
+      >
+        <app-icon name="heart" [filled]="isActive('/wishlist')" />
+        {{ i18n.t('wishlist') }}
+        @if (wishlistCount > 0) {
+          <span class="badge" aria-hidden="true">{{ i18n.formatNumber(wishlistCount) }}</span>
+        }
+      </button>
+    </nav>
 
-    <!-- Navbar Menu -->
-    <div class="collapse navbar-collapse" id="mainNav">
-      <ul class="navbar-nav ms-auto mb-2 mb-lg-0 align-items-lg-center gap-2">
-        <!-- Home Link -->
-        <li class="nav-item">
-          <a class="nav-link fw-600" (click)="navigateToHome()">
-            <i class="fa-solid fa-home me-1"></i> Home
-          </a>
-        </li>
+    <div class="header-actions">
+      <div class="segmented lang-switch" role="group" [attr.aria-label]="i18n.t('language')">
+        <button
+          type="button"
+          lang="en"
+          [attr.aria-pressed]="i18n.current() === 'en'"
+          (click)="i18n.setLanguage('en')"
+        >
+          {{ i18n.t('english') }}
+        </button>
+        <button
+          type="button"
+          lang="ar"
+          [attr.aria-pressed]="i18n.current() === 'ar'"
+          (click)="i18n.setLanguage('ar')"
+        >
+          {{ i18n.t('arabic') }}
+        </button>
+      </div>
 
-        <!-- Wishlist Link with Counter -->
-        <li class="nav-item">
-          <a
-            class="nav-link fw-600 position-relative"
-            (click)="navigateToWishlist()"
-            [class.disabled]="!wishlistService.getCurrentUserId()"
-            [attr.aria-disabled]="!wishlistService.getCurrentUserId()"
-            [attr.tabindex]="wishlistService.getCurrentUserId() ? 0 : -1"
-            [title]="wishlistService.getCurrentUserId() ? 'Wishlist' : 'Please log in to open wishlist'"
+      <button
+        type="button"
+        class="icon-btn theme-btn"
+        [attr.aria-pressed]="theme.isDark()"
+        [attr.aria-label]="theme.isDark() ? i18n.t('switchToLight') : i18n.t('switchToDark')"
+        [title]="theme.isDark() ? i18n.t('switchToLight') : i18n.t('switchToDark')"
+        (click)="theme.toggleDarkMode()"
+      >
+        <app-icon [name]="theme.isDark() ? 'sun' : 'moon'" />
+      </button>
+
+      @if (currentUser) {
+        <div class="account-wrap" data-account-menu>
+          <button
+            #accountButton
+            type="button"
+            class="account-btn"
+            aria-haspopup="menu"
+            [attr.aria-expanded]="accountOpen"
+            [attr.aria-label]="i18n.t('accountLabel') + ': ' + displayName"
+            (click)="toggleAccount()"
           >
-            <i class="fa-solid fa-heart me-1"></i> Wishlist
-            <span *ngIf="wishlistCount > 0" class="badge bg-danger position-absolute top-0 start-100 translate-middle">
-              {{ wishlistCount }}
-            </span>
-          </a>
-        </li>
+            <span class="avatar" aria-hidden="true">{{ avatarInitial }}</span>
+            <span class="account-name">{{ displayName }}</span>
+            <app-icon name="chevron-down" class="chev" />
+          </button>
 
-
-        <!-- Language Dropdown -->
-        <li class="nav-item dropdown">
-          <a
-            class="nav-link dropdown-toggle fw-600"
-            href="#"
-            id="langDropdown"
-            role="button"
-            data-bs-toggle="dropdown"
-            aria-expanded="false"
-          >
-            <i class="fa-solid fa-globe me-1"></i>
-            {{ languageNames[getCurrentLanguage()] }}
-          </a>
-
-          <ul class="dropdown-menu dropdown-menu-end shadow-lg" aria-labelledby="langDropdown">
-            <li *ngFor="let lang of languages">
-              <a
-                class="dropdown-item fw-500"
-                [class.active]="getCurrentLanguage() === lang"
-                (click)="changeLang(lang)"
-              >
-                <i
-                  class="fa-solid me-2"
-                  [ngClass]="getCurrentLanguage() === lang ? 'fa-check' : 'fa-circle'"
-                ></i>
-                {{ languageNames[lang] }}
+          @if (accountOpen) {
+            <div class="account-menu" role="menu" [attr.aria-label]="i18n.t('accountLabel')">
+              <div class="menu-head">
+                <p class="menu-name">{{ displayName }}</p>
+                @if (currentUser.email) {
+                  <p class="menu-email" dir="ltr">{{ currentUser.email }}</p>
+                }
+              </div>
+              <a class="menu-item" role="menuitem" routerLink="/wishlist" (click)="closeMenus()">
+                <app-icon name="heart" />
+                {{ i18n.t('myWishlist') }}
+                @if (wishlistCount > 0) {
+                  <span class="badge menu-badge">{{ i18n.formatNumber(wishlistCount) }}</span>
+                }
               </a>
-            </li>
-          </ul>
-        </li>
+              <a class="menu-item" role="menuitem" routerLink="/setting" (click)="closeMenus()">
+                <app-icon name="gear" />
+                {{ i18n.t('settings') }}
+              </a>
+              <button type="button" class="menu-item menu-logout" role="menuitem" (click)="logout()">
+                <app-icon name="logout" class="dir-icon" />
+                {{ i18n.t('logout') }}
+              </button>
+            </div>
+          }
+        </div>
+      } @else {
+        <a class="btn btn-sm login-btn" routerLink="/login">
+          <app-icon name="login" class="dir-icon" />
+          {{ i18n.t('login') }}
+        </a>
+      }
 
-        <!-- Dark Mode Toggle -->
-        <li class="nav-item">
-          <a
-            class="nav-link fw-600"
-            (click)="toggleDarkMode()"
-            title="Toggle Dark Mode"
-          >
-            <i [ngClass]="isDarkMode ? 'fa-sun' : 'fa-moon'" class="fa-solid"></i>
-          </a>
-        </li>
-
-        <!-- User Info or Login Button -->
-        <li class="nav-item dropdown">
-          <div *ngIf="currentUser; else showLogin">
-            <a
-              class="nav-link dropdown-toggle fw-600 d-flex align-items-center"
-              href="#"
-              id="userDropdown"
-              role="button"
-              data-bs-toggle="dropdown"
-              aria-expanded="false"
-            >
-              <i class="fa-solid fa-user-circle me-2"></i>
-              {{ currentUser.displayName }}
-            </a>
-            <ul class="dropdown-menu dropdown-menu-end shadow-lg" aria-labelledby="userDropdown">
-              <li>
-                <a class="dropdown-item fw-500" (click)="logout()">
-                  <i class="fa-solid fa-sign-out-alt me-2"></i> Logout
-                </a>
-              </li>
-            </ul>
-          </div>
-          <ng-template #showLogin>
-            <a class="btn btn-light btn-sm fw-600 px-3" (click)="navigateToLogin()">
-              <i class="fa-solid fa-sign-in-alt me-1"></i> Login
-            </a>
-          </ng-template>
-        </li>
-      </ul>
+      <button
+        #mobileButton
+        type="button"
+        class="icon-btn mobile-toggle"
+        aria-controls="mobile-nav"
+        [attr.aria-expanded]="mobileOpen"
+        [attr.aria-label]="mobileOpen ? i18n.t('closeMenu') : i18n.t('openMenu')"
+        (click)="toggleMobile()"
+      >
+        <app-icon [name]="mobileOpen ? 'x' : 'menu'" />
+      </button>
     </div>
   </div>
-</nav>
+
+  @if (mobileOpen) {
+    <nav id="mobile-nav" class="container mobile-panel" [attr.aria-label]="i18n.t('menuLabel')">
+      <a
+        class="mobile-link"
+        routerLink="/home"
+        [class.active]="isActive('/home')"
+        [attr.aria-current]="isActive('/home') ? 'page' : null"
+        (click)="closeMenus()"
+      >
+        <app-icon name="home" />
+        {{ i18n.t('home') }}
+      </a>
+      <button
+        type="button"
+        class="mobile-link"
+        [class.active]="isActive('/wishlist')"
+        [attr.aria-current]="isActive('/wishlist') ? 'page' : null"
+        (click)="navigateToWishlist()"
+      >
+        <app-icon name="heart" [filled]="isActive('/wishlist')" />
+        {{ i18n.t('wishlist') }}
+        @if (wishlistCount > 0) {
+          <span class="badge mobile-badge">
+            {{ i18n.formatNumber(wishlistCount) }}
+            <span class="visually-hidden">
+              {{ i18n.t('moviesInWishlist', { count: wishlistCount }) }}
+            </span>
+          </span>
+        }
+      </button>
+
+      <div class="mobile-section">
+        <div class="mobile-row">
+          <span class="mobile-label"><app-icon name="globe" />{{ i18n.t('language') }}</span>
+        </div>
+        <div class="segmented mobile-lang" role="group" [attr.aria-label]="i18n.t('language')">
+          <button
+            type="button"
+            lang="en"
+            [attr.aria-pressed]="i18n.current() === 'en'"
+            (click)="i18n.setLanguage('en')"
+          >
+            {{ i18n.t('english') }}
+          </button>
+          <button
+            type="button"
+            lang="ar"
+            [attr.aria-pressed]="i18n.current() === 'ar'"
+            (click)="i18n.setLanguage('ar')"
+          >
+            {{ i18n.t('arabic') }}
+          </button>
+        </div>
+
+        <button type="button" class="mobile-action" (click)="theme.toggleDarkMode()">
+          <span class="mobile-label">
+            <app-icon [name]="theme.isDark() ? 'sun' : 'moon'" />
+            {{ i18n.t('theme') }}
+          </span>
+          <span class="mobile-value">
+            {{ theme.isDark() ? i18n.t('dark') : i18n.t('light') }}
+          </span>
+        </button>
+      </div>
+
+      <div class="mobile-section">
+        @if (currentUser) {
+          <div class="mobile-user">
+            <span class="avatar" aria-hidden="true">{{ avatarInitial }}</span>
+            <span class="mobile-user-text">
+              <span class="menu-name">{{ displayName }}</span>
+              @if (currentUser.email) {
+                <span class="menu-email" dir="ltr">{{ currentUser.email }}</span>
+              }
+            </span>
+          </div>
+          <a class="mobile-link" routerLink="/setting" (click)="closeMenus()">
+            <app-icon name="gear" />
+            {{ i18n.t('settings') }}
+          </a>
+          <button type="button" class="mobile-link menu-logout" (click)="logout()">
+            <app-icon name="logout" class="dir-icon" />
+            {{ i18n.t('logout') }}
+          </button>
+        } @else {
+          <div class="mobile-auth">
+            <a class="btn" routerLink="/login" (click)="closeMenus()">
+              <app-icon name="login" class="dir-icon" />
+              {{ i18n.t('login') }}
+            </a>
+            <a class="btn btn-secondary" routerLink="/register" (click)="closeMenus()">
+              {{ i18n.t('createAccount') }}
+            </a>
+          </div>
+        }
+      </div>
+    </nav>
+  }
+</header>

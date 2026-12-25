@@ -1,5 +1,6 @@
 import {
   Component,
+  Deferred,
   ErrorFactory,
   FirebaseError,
   LogLevel,
@@ -8,6 +9,7 @@ import {
   _getProvider,
   _isFirebaseServerApp,
   _registerComponent,
+  _setTrustedScriptSrc,
   base64Decode,
   createSubscribe,
   deepEqual,
@@ -27,9 +29,8 @@ import {
   pingServer,
   querystring,
   querystringDecode,
-  registerVersion,
-  updateEmulatorBanner
-} from "./chunk-7LUOZOLM.js";
+  registerVersion
+} from "./chunk-H2IEGNE5.js";
 import {
   __async,
   __objRest,
@@ -38,7 +39,7 @@ import {
   __superGet
 } from "./chunk-5K356HEJ.js";
 
-// node_modules/@firebase/auth/dist/esm/index-1970027f.js
+// node_modules/@firebase/auth/dist/esm/index-C5ZymWcx.js
 var FactorId = {
   /** Phone as second factor */
   PHONE: "phone",
@@ -1059,6 +1060,10 @@ var CookieAuthProxiedEndpoints = [
   /* Endpoint.TOKEN */
 ];
 var DEFAULT_API_TIMEOUT_MS = new Delay(3e4, 6e4);
+var errorHttpStatusMap = /* @__PURE__ */ new WeakMap();
+function _getHttpStatus(error) {
+  return error instanceof FirebaseError ? errorHttpStatusMap.get(error) : void 0;
+}
 function _addTidIfNecessary(auth, request) {
   if (auth.tenantId && !request.tenantId) {
     return __spreadProps(__spreadValues({}, request), {
@@ -1081,9 +1086,9 @@ function _performApiRequest(_0, _1, _2, _3) {
           };
         }
       }
-      const query = querystring(__spreadValues({
+      const query = querystring(__spreadProps(__spreadValues({}, params), {
         key: auth.config.apiKey
-      }, params)).slice(1);
+      })).slice(1);
       const headers = yield auth._getAdditionalHeaders();
       headers[
         "Content-Type"
@@ -1100,7 +1105,7 @@ function _performApiRequest(_0, _1, _2, _3) {
         headers
       }, body);
       if (!isCloudflareWorker()) {
-        fetchArgs.referrerPolicy = "no-referrer";
+        fetchArgs.referrerPolicy = "strict-origin-when-cross-origin";
       }
       if (auth.emulatorConfig && isCloudWorkstation(auth.emulatorConfig.host)) {
         fetchArgs.credentials = "include";
@@ -1129,19 +1134,21 @@ function _performFetchWithErrorHandling(auth, customErrorMap, fetchFn) {
       } else {
         const errorMessage = response.ok ? json.errorMessage : json.error.message;
         const [serverErrorCode, serverErrorMessage] = errorMessage.split(" : ");
+        let error;
         if (serverErrorCode === "FEDERATED_USER_ID_ALREADY_LINKED") {
-          throw _makeTaggedError(auth, "credential-already-in-use", json);
+          error = _makeTaggedError(auth, "credential-already-in-use", json);
         } else if (serverErrorCode === "EMAIL_EXISTS") {
-          throw _makeTaggedError(auth, "email-already-in-use", json);
+          error = _makeTaggedError(auth, "email-already-in-use", json);
         } else if (serverErrorCode === "USER_DISABLED") {
-          throw _makeTaggedError(auth, "user-disabled", json);
-        }
-        const authError = errorMap[serverErrorCode] || serverErrorCode.toLowerCase().replace(/[_\s]+/g, "-");
-        if (serverErrorMessage) {
-          throw _errorWithCustomMessage(auth, authError, serverErrorMessage);
+          error = _makeTaggedError(auth, "user-disabled", json);
         } else {
-          _fail(auth, authError);
+          const authError = errorMap[serverErrorCode] || serverErrorCode.toLowerCase().replace(/[_\s]+/g, "-");
+          error = serverErrorMessage ? _errorWithCustomMessage(auth, authError, serverErrorMessage) : _createError(auth, authError);
         }
+        if (!response.ok) {
+          errorHttpStatusMap.set(error, response.status);
+        }
+        throw error;
       }
     } catch (e) {
       if (e instanceof FirebaseError) {
@@ -1397,7 +1404,7 @@ function _logoutIfInvalidated(user, promise, bypassAuthState = false) {
     try {
       return yield promise;
     } catch (e) {
-      if (e instanceof FirebaseError && isUserInvalidated(e)) {
+      if (_isUserInvalidated(e)) {
         if (user.auth.currentUser === user) {
           yield user.auth.signOut();
         }
@@ -1406,8 +1413,11 @@ function _logoutIfInvalidated(user, promise, bypassAuthState = false) {
     }
   });
 }
-function isUserInvalidated({ code }) {
-  return code === `auth/${"user-disabled"}` || code === `auth/${"user-token-expired"}`;
+function _isUserInvalidated(error) {
+  if (error instanceof FirebaseError) {
+    return error.code === `auth/${"user-disabled"}` || error.code === `auth/${"user-token-expired"}`;
+  }
+  return false;
 }
 var ProactiveRefresh = class {
   constructor(user) {
@@ -1415,21 +1425,25 @@ var ProactiveRefresh = class {
     this.isRunning = false;
     this.timerId = null;
     this.errorBackoff = 3e4;
+    this.runId = 0;
   }
   _start() {
     if (this.isRunning) {
       return;
     }
     this.isRunning = true;
-    this.schedule();
+    this.runId++;
+    this.schedule(this.runId);
   }
   _stop() {
     if (!this.isRunning) {
       return;
     }
     this.isRunning = false;
+    this.runId++;
     if (this.timerId !== null) {
       clearTimeout(this.timerId);
+      this.timerId = null;
     }
   }
   getInterval(wasError) {
@@ -1448,29 +1462,54 @@ var ProactiveRefresh = class {
       return Math.max(0, interval);
     }
   }
-  schedule(wasError = false) {
-    if (!this.isRunning) {
+  schedule(runId, wasError = false) {
+    if (!this.isRunning || runId !== this.runId) {
       return;
+    }
+    if (this.timerId !== null) {
+      clearTimeout(this.timerId);
+      this.timerId = null;
     }
     const interval = this.getInterval(wasError);
     this.timerId = setTimeout(() => __async(this, null, function* () {
-      yield this.iteration();
+      this.timerId = null;
+      yield this.iteration(runId);
     }), interval);
   }
-  iteration() {
+  isRetryableError(error) {
+    if (_isUserInvalidated(error)) {
+      return false;
+    }
+    const code = error?.code;
+    if (code === `auth/${"network-request-failed"}` || code === `auth/${"too-many-requests"}` || code === `auth/${"quota-exceeded"}` || code === "auth/try-again-later") {
+      return true;
+    }
+    const httpStatus = _getHttpStatus(error);
+    return httpStatus !== void 0 && (httpStatus === 429 || httpStatus >= 500 && httpStatus < 600);
+  }
+  iteration(runId) {
     return __async(this, null, function* () {
+      if (!this.isRunning || runId !== this.runId) {
+        return;
+      }
       try {
         yield this.user.getIdToken(true);
       } catch (e) {
-        if (e?.code === `auth/${"network-request-failed"}`) {
+        if (!this.isRunning || runId !== this.runId) {
+          return;
+        }
+        if (this.isRetryableError(e)) {
           this.schedule(
+            runId,
             /* wasError */
             true
           );
+        } else {
+          this._stop();
         }
         return;
       }
-      this.schedule();
+      this.schedule(runId);
     });
   }
 };
@@ -1597,7 +1636,7 @@ var StsTokenManager = class _StsTokenManager {
     this.expirationTime = null;
   }
   get isExpired() {
-    return !this.expirationTime || Date.now() > this.expirationTime - 3e4;
+    return !this.expirationTime || Date.now() > this.expirationTime - 3e5;
   }
   updateFromServerResponse(response) {
     _assert(
@@ -1736,7 +1775,11 @@ var UserImpl = class _UserImpl {
       );
       if (this.accessToken !== accessToken) {
         this.accessToken = accessToken;
-        yield this.auth._persistUserIfCurrent(this);
+        try {
+          yield this.auth._persistUserIfCurrent(this);
+        } catch (e) {
+          _logWarn(`Failed to persist refreshed token: ${e}`);
+        }
         this.auth._notifyListenersIfCurrent(this);
       }
       return accessToken;
@@ -1768,6 +1811,7 @@ var UserImpl = class _UserImpl {
     this.providerData = user.providerData.map((userInfo) => __spreadValues({}, userInfo));
     this.metadata._copy(user.metadata);
     this.stsTokenManager._assign(user.stsTokenManager);
+    this.accessToken = this.stsTokenManager.accessToken;
   }
   _clone(auth) {
     const newUser = new _UserImpl(__spreadProps(__spreadValues({}, this), {
@@ -2031,21 +2075,63 @@ function _persistenceKeyName(key, apiKey, appName) {
   return `${"firebase"}:${key}:${apiKey}:${appName}`;
 }
 var PersistenceUserManager = class _PersistenceUserManager {
-  constructor(persistence, auth, userKey) {
+  constructor(persistence, auth, userKey, initialUser = null) {
     this.persistence = persistence;
     this.auth = auth;
     this.userKey = userKey;
     const { config, name: name2 } = this.auth;
     this.fullUserKey = _persistenceKeyName(this.userKey, config.apiKey, name2);
     this.fullPersistenceKey = _persistenceKeyName("persistence", config.apiKey, name2);
-    this.boundEventHandler = auth._onStorageEvent.bind(auth);
-    this.persistence._addListener(this.fullUserKey, this.boundEventHandler);
+    this.initialUser = initialUser;
+    this.boundEventHandler = () => {
+      Promise.resolve(auth._onStorageEvent()).catch(() => {
+      });
+    };
+    try {
+      this.persistence._addListener(this.fullUserKey, this.boundEventHandler);
+    } catch {
+    }
+  }
+  clearInitialUser() {
+    this.initialUser = null;
+  }
+  _consumeInitialUser() {
+    const user = this.initialUser;
+    this.clearInitialUser();
+    return user;
   }
   setCurrentUser(user) {
+    this.clearInitialUser();
     return this.persistence._set(this.fullUserKey, user.toJSON());
+  }
+  setCurrentUserIfSameUid(user) {
+    return __async(this, null, function* () {
+      this.clearInitialUser();
+      if (!this.persistence._setIf) {
+        yield this.persistence._set(this.fullUserKey, user.toJSON());
+        return { persisted: true };
+      }
+      const result = yield this.persistence._setIf(this.fullUserKey, user.toJSON(), (existing) => typeof existing === "object" && existing !== null && existing.uid === user.uid);
+      if (result.persisted) {
+        return { persisted: true };
+      }
+      const existingValue = result.existingValue ?? null;
+      if (!existingValue || typeof existingValue !== "object") {
+        return { persisted: false, storedUser: null };
+      }
+      try {
+        return {
+          persisted: false,
+          storedUser: UserImpl._fromJSON(this.auth, existingValue)
+        };
+      } catch {
+        return { persisted: false, storedUser: null };
+      }
+    });
   }
   getCurrentUser() {
     return __async(this, null, function* () {
+      this.clearInitialUser();
       const blob = yield this.persistence._get(this.fullUserKey);
       if (!blob) {
         return null;
@@ -2061,6 +2147,7 @@ var PersistenceUserManager = class _PersistenceUserManager {
     });
   }
   removeCurrentUser() {
+    this.clearInitialUser();
     return this.persistence._remove(this.fullUserKey);
   }
   savePersistenceForRedirect() {
@@ -2071,6 +2158,7 @@ var PersistenceUserManager = class _PersistenceUserManager {
       if (this.persistence === newPersistence) {
         return;
       }
+      this.clearInitialUser();
       const currentUser = yield this.getCurrentUser();
       yield this.removeCurrentUser();
       this.persistence = newPersistence;
@@ -2080,64 +2168,101 @@ var PersistenceUserManager = class _PersistenceUserManager {
     });
   }
   delete() {
-    this.persistence._removeListener(this.fullUserKey, this.boundEventHandler);
+    this.clearInitialUser();
+    try {
+      this.persistence._removeListener(this.fullUserKey, this.boundEventHandler);
+    } catch {
+    }
   }
   static create(auth, persistenceHierarchy, userKey = "authUser") {
     return __async(this, null, function* () {
       if (!persistenceHierarchy.length) {
         return new _PersistenceUserManager(_getInstance(inMemoryPersistence), auth, userKey);
       }
+      const key = _persistenceKeyName(userKey, auth.config.apiKey, auth.name);
+      let foundUser = null;
+      let foundPersistence = null;
+      const unreadablePersistences = /* @__PURE__ */ new Set();
+      for (const persistence of persistenceHierarchy) {
+        let blob = null;
+        try {
+          blob = yield persistence._get(key);
+        } catch {
+          unreadablePersistences.add(persistence);
+          continue;
+        }
+        if (!blob) {
+          continue;
+        }
+        try {
+          let user;
+          if (typeof blob === "string") {
+            const response = yield getAccountInfo(auth, {
+              idToken: blob
+            }).catch(() => void 0);
+            if (!response) {
+              break;
+            }
+            user = yield UserImpl._fromGetAccountInfoResponse(auth, response, blob);
+          } else {
+            user = UserImpl._fromJSON(auth, blob);
+          }
+          foundUser = user;
+          foundPersistence = persistence;
+          break;
+        } catch {
+        }
+      }
+      const timedOutPersistences = /* @__PURE__ */ new Set();
       const availablePersistences = (yield Promise.all(persistenceHierarchy.map((persistence) => __async(null, null, function* () {
-        if (yield persistence._isAvailable()) {
-          return persistence;
+        try {
+          if (persistence._probeAvailability) {
+            const { available, timedOut } = yield persistence._probeAvailability();
+            if (available) {
+              return persistence;
+            }
+            if (timedOut) {
+              unreadablePersistences.add(persistence);
+              timedOutPersistences.add(persistence);
+            }
+            return void 0;
+          }
+          if (yield persistence._isAvailable()) {
+            return persistence;
+          }
+        } catch {
+          return void 0;
         }
         return void 0;
       })))).filter((persistence) => persistence);
       let selectedPersistence = availablePersistences[0] || _getInstance(inMemoryPersistence);
-      const key = _persistenceKeyName(userKey, auth.config.apiKey, auth.name);
       let userToMigrate = null;
-      for (const persistence of persistenceHierarchy) {
-        try {
-          const blob = yield persistence._get(key);
-          if (blob) {
-            let user;
-            if (typeof blob === "string") {
-              const response = yield getAccountInfo(auth, {
-                idToken: blob
-              }).catch(() => void 0);
-              if (!response) {
-                break;
-              }
-              user = yield UserImpl._fromGetAccountInfoResponse(auth, response, blob);
-            } else {
-              user = UserImpl._fromJSON(auth, blob);
-            }
-            if (persistence !== selectedPersistence) {
-              userToMigrate = user;
-            }
-            selectedPersistence = persistence;
-            break;
-          }
-        } catch {
+      if (foundPersistence && foundUser) {
+        if (foundPersistence !== selectedPersistence) {
+          userToMigrate = foundUser;
+        }
+        selectedPersistence = foundPersistence;
+      }
+      const initialUser = timedOutPersistences.has(selectedPersistence) ? foundUser : null;
+      const migrationHierarchy = availablePersistences.filter((p) => p._shouldAllowMigration);
+      if (!selectedPersistence._shouldAllowMigration || !migrationHierarchy.length && !timedOutPersistences.has(selectedPersistence)) {
+        return new _PersistenceUserManager(selectedPersistence, auth, userKey, initialUser);
+      }
+      if (!timedOutPersistences.has(selectedPersistence)) {
+        selectedPersistence = migrationHierarchy[0];
+        if (userToMigrate) {
+          yield selectedPersistence._set(key, userToMigrate.toJSON());
         }
       }
-      const migrationHierarchy = availablePersistences.filter((p) => p._shouldAllowMigration);
-      if (!selectedPersistence._shouldAllowMigration || !migrationHierarchy.length) {
-        return new _PersistenceUserManager(selectedPersistence, auth, userKey);
-      }
-      selectedPersistence = migrationHierarchy[0];
-      if (userToMigrate) {
-        yield selectedPersistence._set(key, userToMigrate.toJSON());
-      }
       yield Promise.all(persistenceHierarchy.map((persistence) => __async(null, null, function* () {
-        if (persistence !== selectedPersistence) {
+        if (persistence !== selectedPersistence && !unreadablePersistences.has(persistence)) {
           try {
             yield persistence._remove(key);
           } catch {
           }
         }
       })));
-      return new _PersistenceUserManager(selectedPersistence, auth, userKey);
+      return new _PersistenceUserManager(selectedPersistence, auth, userKey, initialUser);
     });
   }
 };
@@ -2440,8 +2565,14 @@ var AuthImpl = class {
       if (this._deleted) {
         return;
       }
-      this.persistenceManager = yield PersistenceUserManager.create(this, persistenceHierarchy);
-      this._resolvePersistenceManagerAvailable?.();
+      try {
+        this.persistenceManager = yield PersistenceUserManager.create(this, persistenceHierarchy);
+      } catch (e) {
+        _logWarn(`Failed to initialize persistence: ${e}`);
+        this.persistenceManager = yield PersistenceUserManager.create(this, []);
+      } finally {
+        this._resolvePersistenceManagerAvailable?.();
+      }
       if (this._deleted) {
         return;
       }
@@ -2451,7 +2582,11 @@ var AuthImpl = class {
         } catch (e) {
         }
       }
-      yield this.initializeCurrentUser(popupRedirectResolver);
+      try {
+        yield this.initializeCurrentUser(popupRedirectResolver);
+      } catch (e) {
+        _logWarn(`Failed to initialize current user: ${e}`);
+      }
       this.lastNotifiedUid = this.currentUser?.uid || null;
       if (this._deleted) {
         return;
@@ -2468,20 +2603,50 @@ var AuthImpl = class {
       if (this._deleted) {
         return;
       }
-      const user = yield this.assertedPersistence.getCurrentUser();
-      if (!this.currentUser && !user) {
-        return;
+      let sameUserToSync = null;
+      yield this.queue(() => __async(this, null, function* () {
+        if (this._deleted) {
+          return;
+        }
+        const user = yield this.assertedPersistence.getCurrentUser();
+        if (this._deleted) {
+          return;
+        }
+        if (!this.currentUser && !user) {
+          return;
+        }
+        if (this.currentUser && user && this.currentUser.uid === user.uid) {
+          const previousAccessToken = this._currentUser.stsTokenManager.accessToken;
+          this._currentUser._assign(user);
+          if (this._currentUser.stsTokenManager.accessToken && !this._currentUser.stsTokenManager.isExpired) {
+            if (previousAccessToken !== this._currentUser.stsTokenManager.accessToken) {
+              this.notifyAuthListeners();
+            }
+            return;
+          }
+          sameUserToSync = this._currentUser;
+          return;
+        }
+        if (user) {
+          _assert(
+            this.tenantId === user.tenantId,
+            this,
+            "tenant-id-mismatch"
+            /* AuthErrorCode.TENANT_ID_MISMATCH */
+          );
+        }
+        yield this.directlySetCurrentUser(
+          user,
+          /* persistBeforeUpdatingState */
+          false,
+          /* skipPersistence */
+          true
+        );
+        this.notifyAuthListeners();
+      }));
+      if (sameUserToSync && !this._deleted) {
+        yield sameUserToSync.getIdToken();
       }
-      if (this.currentUser && user && this.currentUser.uid === user.uid) {
-        this._currentUser._assign(user);
-        yield this.currentUser.getIdToken();
-        return;
-      }
-      yield this._updateCurrentUser(
-        user,
-        /* skipBeforeStateCallbacks */
-        true
-      );
     });
   }
   initializeCurrentUserFromIdToken(idToken) {
@@ -2508,7 +2673,8 @@ var AuthImpl = class {
           return this.directlySetCurrentUser(null);
         }
       }
-      const previouslyStoredUser = yield this.assertedPersistence.getCurrentUser();
+      const previouslyStoredUser = this.assertedPersistence._consumeInitialUser() ?? (yield this.assertedPersistence.getCurrentUser());
+      const initialUserJson = previouslyStoredUser ? JSON.stringify(previouslyStoredUser.toJSON()) : null;
       let futureCurrentUser = previouslyStoredUser;
       let needsTocheckMiddleware = false;
       if (popupRedirectResolver && this.config.authDomain) {
@@ -2534,7 +2700,7 @@ var AuthImpl = class {
           }
         }
         if (futureCurrentUser) {
-          return this.reloadAndSetCurrentUserOrClear(futureCurrentUser);
+          return this.reloadAndSetCurrentUserOrClear(futureCurrentUser, futureCurrentUser === previouslyStoredUser ? initialUserJson : null);
         } else {
           return this.directlySetCurrentUser(null);
         }
@@ -2547,9 +2713,15 @@ var AuthImpl = class {
       );
       yield this.getOrInitRedirectPersistenceManager();
       if (this.redirectUser && this.redirectUser._redirectEventId === futureCurrentUser._redirectEventId) {
-        return this.directlySetCurrentUser(futureCurrentUser);
+        return this.directlySetCurrentUser(
+          futureCurrentUser,
+          /* persistBeforeUpdatingState */
+          false,
+          /* skipPersistence */
+          futureCurrentUser === previouslyStoredUser
+        );
       }
-      return this.reloadAndSetCurrentUserOrClear(futureCurrentUser);
+      return this.reloadAndSetCurrentUserOrClear(futureCurrentUser, futureCurrentUser === previouslyStoredUser ? initialUserJson : null);
     });
   }
   tryRedirectSignIn(redirectResolver) {
@@ -2563,16 +2735,34 @@ var AuthImpl = class {
       return result;
     });
   }
-  reloadAndSetCurrentUserOrClear(user) {
+  reloadAndSetCurrentUserOrClear(user, persistedUserJson = null) {
     return __async(this, null, function* () {
       try {
         yield _reloadWithoutSaving(user);
       } catch (e) {
-        if (e?.code !== `auth/${"network-request-failed"}`) {
+        if (_isUserInvalidated(e)) {
           return this.directlySetCurrentUser(null);
         }
       }
-      return this.directlySetCurrentUser(user);
+      const fromStorage = persistedUserJson !== null;
+      const unchanged = fromStorage && JSON.stringify(user.toJSON()) === persistedUserJson;
+      if (!fromStorage || unchanged) {
+        return this.directlySetCurrentUser(
+          user,
+          /* persistBeforeUpdatingState */
+          false,
+          /* skipPersistence */
+          unchanged
+        );
+      }
+      yield this.directlySetCurrentUser(
+        user,
+        /* persistBeforeUpdatingState */
+        false,
+        /* skipPersistence */
+        true
+      );
+      return this.directlyPersistUserIfSameUid(user);
     });
   }
   useDeviceLanguage() {
@@ -2617,7 +2807,14 @@ var AuthImpl = class {
         yield this.beforeStateQueue.runMiddleware(user);
       }
       return this.queue(() => __async(this, null, function* () {
-        yield this.directlySetCurrentUser(user);
+        if (this._deleted) {
+          return;
+        }
+        yield this.directlySetCurrentUser(
+          user,
+          /* persistBeforeUpdatingState */
+          true
+        );
         this.notifyAuthListeners();
       }));
     });
@@ -2783,12 +2980,51 @@ var AuthImpl = class {
       return null;
     });
   }
+  directlyPersistUserIfSameUid(user) {
+    return __async(this, null, function* () {
+      if (user !== this.currentUser || this._deleted) {
+        return;
+      }
+      if (!this.persistenceManager) {
+        return;
+      }
+      let result;
+      try {
+        result = yield this.persistenceManager.setCurrentUserIfSameUid(user);
+      } catch (e) {
+        const originalMessage = e?.message || String(e);
+        const error = _errorWithCustomMessage(this, "internal-error", `An internal AuthError has occurred: ${originalMessage}`);
+        error.customData = { originalError: e };
+        throw error;
+      }
+      if (this._deleted || user !== this.currentUser) {
+        return;
+      }
+      if (!result.persisted) {
+        const stored = result.storedUser ?? null;
+        if (stored) {
+          _assert(
+            this.tenantId === stored.tenantId,
+            this,
+            "tenant-id-mismatch"
+            /* AuthErrorCode.TENANT_ID_MISMATCH */
+          );
+        }
+        yield this.directlySetCurrentUser(
+          stored,
+          /* persistBeforeUpdatingState */
+          false,
+          /* skipPersistence */
+          true
+        );
+        this.notifyAuthListeners();
+      }
+    });
+  }
   _persistUserIfCurrent(user) {
     return __async(this, null, function* () {
       if (user === this.currentUser) {
-        return this.queue(() => __async(this, null, function* () {
-          return this.directlySetCurrentUser(user);
-        }));
+        return this.queue(() => this.directlyPersistUserIfSameUid(user));
       }
     });
   }
@@ -2818,7 +3054,7 @@ var AuthImpl = class {
     return this.currentUser;
   }
   notifyAuthListeners() {
-    if (!this._isInitialized) {
+    if (!this._isInitialized || this._deleted) {
       return;
     }
     this.idTokenSubscription.next(this.currentUser);
@@ -2847,6 +3083,17 @@ var AuthImpl = class {
         return;
       }
       cb(this.currentUser);
+    }).catch((err) => {
+      if (isUnsubscribed) {
+        return;
+      }
+      if (typeof nextOrObserver !== "function" && nextOrObserver.error) {
+        nextOrObserver.error(err);
+      } else if (error) {
+        error(err);
+      } else {
+        throw err;
+      }
     });
     if (typeof nextOrObserver === "function") {
       const unsubscribe = subscription.addObserver(nextOrObserver, error, completed);
@@ -2867,19 +3114,42 @@ var AuthImpl = class {
    * should only be called from within a queued callback. This is necessary
    * because the queue shouldn't rely on another queued callback.
    */
-  directlySetCurrentUser(user) {
+  directlySetCurrentUser(user, persistBeforeUpdatingState = false, skipPersistence = false) {
     return __async(this, null, function* () {
-      if (this.currentUser && this.currentUser !== user) {
-        this._currentUser._stopProactiveRefresh();
+      const updateInMemoryState = () => {
+        if (this.currentUser && this.currentUser !== user) {
+          this._currentUser._stopProactiveRefresh();
+        }
+        if (user && this.isProactiveRefreshEnabled && !this._deleted) {
+          user._startProactiveRefresh();
+        }
+        this.currentUser = user;
+      };
+      if (!persistBeforeUpdatingState || skipPersistence) {
+        updateInMemoryState();
       }
-      if (user && this.isProactiveRefreshEnabled) {
-        user._startProactiveRefresh();
+      if (this.persistenceManager && !skipPersistence) {
+        try {
+          if (user) {
+            yield this.persistenceManager.setCurrentUser(user);
+          } else {
+            yield this.persistenceManager.removeCurrentUser();
+          }
+        } catch (e) {
+          const originalMessage = e?.message || String(e);
+          const error = _errorWithCustomMessage(this, "internal-error", `An internal AuthError has occurred: ${originalMessage}`);
+          error.customData = { originalError: e };
+          throw error;
+        }
       }
-      this.currentUser = user;
-      if (user) {
-        yield this.assertedPersistence.setCurrentUser(user);
-      } else {
-        yield this.assertedPersistence.removeCurrentUser();
+      if (persistBeforeUpdatingState && !skipPersistence) {
+        if (this._deleted) {
+          if (this.currentUser) {
+            this._currentUser._stopProactiveRefresh();
+          }
+          return;
+        }
+        updateInMemoryState();
       }
     });
   }
@@ -3134,7 +3404,8 @@ function generateRandomAlphaNumericString(len) {
 }
 var RECAPTCHA_ENTERPRISE_VERIFIER_TYPE = "recaptcha-enterprise";
 var FAKE_TOKEN = "NO_RECAPTCHA";
-var RecaptchaEnterpriseVerifier = class {
+var RECAPTCHA_ENTERPRISE_ONLOAD_CALLBACK_NAME = "onFirebaseAuthREInstanceReady";
+var RecaptchaEnterpriseVerifier = class _RecaptchaEnterpriseVerifier {
   /**
    *
    * @param authExtern - The corresponding Firebase {@link Auth} instance.
@@ -3203,8 +3474,11 @@ var RecaptchaEnterpriseVerifier = class {
         return mockRecaptcha.execute("siteKey", { action: "verify" });
       }
       return new Promise((resolve, reject) => {
-        retrieveSiteKey(this.auth).then((siteKey) => {
-          if (!forceRefresh && isEnterprise(window.grecaptcha)) {
+        retrieveSiteKey(this.auth).then((siteKey) => __async(this, null, function* () {
+          if (!forceRefresh && isEnterprise(window.grecaptcha) && // If download has already been initiated, do not trigger another
+          // download, await the promise here.
+          _RecaptchaEnterpriseVerifier.scriptInjectionDeferred) {
+            yield _RecaptchaEnterpriseVerifier.scriptInjectionDeferred.promise;
             retrieveRecaptchaToken(siteKey, resolve, reject);
           } else {
             if (typeof window === "undefined") {
@@ -3213,21 +3487,26 @@ var RecaptchaEnterpriseVerifier = class {
             }
             let url = _recaptchaEnterpriseScriptUrl();
             if (url.length !== 0) {
-              url += siteKey;
+              url += siteKey + `&onload=${RECAPTCHA_ENTERPRISE_ONLOAD_CALLBACK_NAME}`;
             }
-            _loadJS(url).then(() => {
+            _RecaptchaEnterpriseVerifier.scriptInjectionDeferred = new Deferred();
+            window[RECAPTCHA_ENTERPRISE_ONLOAD_CALLBACK_NAME] = () => {
+              _RecaptchaEnterpriseVerifier.scriptInjectionDeferred?.resolve();
+            };
+            _loadJS(url).then(() => _RecaptchaEnterpriseVerifier.scriptInjectionDeferred?.promise).then(() => {
               retrieveRecaptchaToken(siteKey, resolve, reject);
             }).catch((error) => {
               reject(error);
             });
           }
-        }).catch((error) => {
+        })).catch((error) => {
           reject(error);
         });
       });
     });
   }
 };
+RecaptchaEnterpriseVerifier.scriptInjectionDeferred = null;
 function injectRecaptchaFields(auth, request, action, isCaptchaResp = false, isFakeToken = false) {
   return __async(this, null, function* () {
     const verifier = new RecaptchaEnterpriseVerifier(auth);
@@ -3378,7 +3657,8 @@ function _initializeRecaptchaConfig(auth) {
     }
     if (config.isAnyProviderEnabled()) {
       const verifier = new RecaptchaEnterpriseVerifier(authInternal);
-      void verifier.verify();
+      void verifier.verify().catch(() => {
+      });
     }
   });
 }
@@ -3447,7 +3727,6 @@ function connectAuthEmulator(auth, url, options) {
   authInternal.settings.appVerificationDisabledForTesting = true;
   if (isCloudWorkstation(host)) {
     void pingServer(`${protocol}//${host}${portStr}`);
-    updateEmulatorBanner("Auth", true);
   } else if (!disableWarnings) {
     emitEmulatorWarning();
   }
@@ -5183,8 +5462,9 @@ function updateProfile$1(auth, request) {
     return _performApiRequest(auth, "POST", "/v1/accounts:update", request);
   });
 }
-function updateProfile(_0, _1) {
-  return __async(this, arguments, function* (user, { displayName, photoURL: photoUrl }) {
+function updateProfile(user, profile) {
+  return __async(this, null, function* () {
+    const { displayName, photoURL: photoUrl } = profile;
     if (displayName === void 0 && photoUrl === void 0) {
       return;
     }
@@ -6085,17 +6365,42 @@ var DB_NAME = "firebaseLocalStorageDb";
 var DB_VERSION = 1;
 var DB_OBJECTSTORE_NAME = "firebaseLocalStorage";
 var DB_DATA_KEYPATH = "fbase_key";
+var _BROADCAST_CHANNEL_NAME = "firebase:auth:idb";
+var _POLLING_INTERVAL_MS = 800;
+var _TRANSACTION_RETRY_COUNT = 3;
+var _DB_PROBE_TIMEOUT_MS = 800;
+var _DB_TIMEOUT_MS = 2500;
+var DB_TIMEOUT_ERROR = "DB_TIMEOUT";
 var DBPromise = class {
   constructor(request) {
     this.request = request;
   }
-  toPromise() {
+  toPromise(timeoutMs = _DB_TIMEOUT_MS) {
     return new Promise((resolve, reject) => {
+      let settled = false;
+      const timer = setTimeout(() => {
+        if (!settled) {
+          settled = true;
+          try {
+            this.request.transaction?.abort();
+          } catch {
+          }
+          reject(new Error(DB_TIMEOUT_ERROR));
+        }
+      }, timeoutMs);
       this.request.addEventListener("success", () => {
-        resolve(this.request.result);
+        if (!settled) {
+          settled = true;
+          clearTimeout(timer);
+          resolve(this.request.result);
+        }
       });
       this.request.addEventListener("error", () => {
-        reject(this.request.error);
+        if (!settled) {
+          settled = true;
+          clearTimeout(timer);
+          reject(this.request.error);
+        }
       });
     });
   }
@@ -6110,36 +6415,66 @@ function _deleteDatabase() {
 function _openDatabase() {
   const request = indexedDB.open(DB_NAME, DB_VERSION);
   return new Promise((resolve, reject) => {
+    let settled = false;
+    const timer = setTimeout(() => {
+      if (!settled) {
+        settled = true;
+        reject(new Error(DB_TIMEOUT_ERROR));
+      }
+    }, _DB_TIMEOUT_MS);
     request.addEventListener("error", () => {
-      reject(request.error);
+      if (!settled) {
+        settled = true;
+        clearTimeout(timer);
+        reject(request.error);
+      }
     });
     request.addEventListener("upgradeneeded", () => {
       const db = request.result;
       try {
         db.createObjectStore(DB_OBJECTSTORE_NAME, { keyPath: DB_DATA_KEYPATH });
       } catch (e) {
-        reject(e);
+        if (!settled) {
+          settled = true;
+          clearTimeout(timer);
+          reject(e);
+        }
       }
     });
     request.addEventListener("success", () => __async(null, null, function* () {
       const db = request.result;
+      if (settled) {
+        db.close();
+        return;
+      }
+      clearTimeout(timer);
       if (!db.objectStoreNames.contains(DB_OBJECTSTORE_NAME)) {
         db.close();
-        yield _deleteDatabase();
-        resolve(yield _openDatabase());
+        try {
+          yield _deleteDatabase();
+          const reopenedDb = yield _openDatabase();
+          settled = true;
+          resolve(reopenedDb);
+        } catch (e) {
+          if (!settled) {
+            settled = true;
+            reject(e);
+          }
+        }
       } else {
+        settled = true;
         resolve(db);
       }
     }));
   });
 }
-function _putObject(db, key, value) {
-  return __async(this, null, function* () {
+function _putObject(_0, _1, _2) {
+  return __async(this, arguments, function* (db, key, value, timeoutMs = _DB_TIMEOUT_MS) {
     const request = getObjectStore(db, true).put({
       [DB_DATA_KEYPATH]: key,
       value
     });
-    return new DBPromise(request).toPromise();
+    return new DBPromise(request).toPromise(timeoutMs);
   });
 }
 function getObject(db, key) {
@@ -6149,51 +6484,230 @@ function getObject(db, key) {
     return data === void 0 ? null : data.value;
   });
 }
-function _deleteObject(db, key) {
+function _deleteObject(db, key, timeoutMs = _DB_TIMEOUT_MS) {
   const request = getObjectStore(db, true).delete(key);
-  return new DBPromise(request).toPromise();
+  return new DBPromise(request).toPromise(timeoutMs);
 }
-var _POLLING_INTERVAL_MS = 800;
-var _TRANSACTION_RETRY_COUNT = 3;
+function createTransactionAbortError(tx) {
+  if (tx.error) {
+    return tx.error;
+  }
+  return typeof DOMException === "function" ? new DOMException("Transaction aborted", "AbortError") : new Error("Transaction aborted");
+}
+function hasValueChanged(existing, value) {
+  if (existing === void 0) {
+    return true;
+  }
+  try {
+    return JSON.stringify(existing.value) !== JSON.stringify(value);
+  } catch {
+    return true;
+  }
+}
+function mutateObjectAndDetectChange(db, key, mutate, timeoutMs = _DB_TIMEOUT_MS) {
+  const tx = db.transaction([DB_OBJECTSTORE_NAME], "readwrite");
+  const store = tx.objectStore(DB_OBJECTSTORE_NAME);
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    let writeSucceeded = false;
+    let outcome = {
+      changed: true,
+      skipped: false,
+      existingValue: null
+    };
+    const timer = setTimeout(() => {
+      if (!settled) {
+        settled = true;
+        try {
+          tx.abort();
+        } catch {
+        }
+        reject(new Error(DB_TIMEOUT_ERROR));
+      }
+    }, timeoutMs);
+    const finish = (result) => {
+      if (!settled) {
+        settled = true;
+        clearTimeout(timer);
+        resolve(result);
+      }
+    };
+    const fail = (err) => {
+      if (!settled) {
+        settled = true;
+        clearTimeout(timer);
+        reject(err);
+      }
+    };
+    try {
+      tx.addEventListener("complete", () => {
+        if (writeSucceeded) {
+          finish(outcome);
+        }
+      });
+      tx.addEventListener("error", () => fail(tx.error ?? new Error("IndexedDB transaction error")));
+      tx.addEventListener("abort", () => fail(createTransactionAbortError(tx)));
+      const getRequest = store.get(key);
+      getRequest.addEventListener("error", () => fail(getRequest.error));
+      getRequest.addEventListener("success", () => {
+        if (settled) {
+          return;
+        }
+        try {
+          const existing = getRequest.result;
+          const existingValue = existing?.value ?? null;
+          const { request, changed } = mutate(store, existing);
+          if (!request) {
+            outcome = { changed: false, skipped: true, existingValue };
+            writeSucceeded = true;
+            return;
+          }
+          outcome = { changed, skipped: false, existingValue };
+          request.addEventListener("error", () => fail(request.error));
+          request.addEventListener("success", () => {
+            writeSucceeded = true;
+          });
+        } catch (e) {
+          try {
+            tx.abort();
+          } catch {
+          }
+          fail(e);
+        }
+      });
+    } catch (e) {
+      fail(e);
+    }
+  });
+}
 var IndexedDBLocalPersistence = class {
+  resumeSync() {
+    this.isClosing = false;
+    if (Object.keys(this.listeners).length > 0) {
+      this.startSync();
+      this.schedulePoll();
+    }
+  }
+  registerLifecycleListeners() {
+    if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+      window.addEventListener("pagehide", this.onPageHide);
+      window.addEventListener("pageshow", this.onPageShow);
+      window.addEventListener("focus", this.onFocus);
+    }
+    if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
+      document.addEventListener("visibilitychange", this.onVisibilityChange);
+    }
+  }
+  unregisterLifecycleListeners() {
+    if (typeof window !== "undefined" && typeof window.removeEventListener === "function") {
+      window.removeEventListener("pagehide", this.onPageHide);
+      window.removeEventListener("pageshow", this.onPageShow);
+      window.removeEventListener("focus", this.onFocus);
+    }
+    if (typeof document !== "undefined" && typeof document.removeEventListener === "function") {
+      document.removeEventListener("visibilitychange", this.onVisibilityChange);
+    }
+  }
   constructor() {
     this.type = "LOCAL";
+    this.dbPromise = null;
     this._shouldAllowMigration = true;
     this.listeners = {};
     this.localCache = {};
     this.pollTimer = null;
+    this.broadcastChannel = null;
+    this.activePollPromise = null;
+    this.pollQueued = false;
+    this.pollPendingAfterWrite = false;
+    this.pollGeneration = 0;
+    this.isClosing = false;
     this.pendingWrites = 0;
     this.receiver = null;
     this.sender = null;
     this.serviceWorkerReceiverAvailable = false;
     this.activeServiceWorker = null;
+    this.onPageHide = () => {
+      this.isClosing = true;
+      this.stopSync();
+      if (this.dbPromise) {
+        this.dbPromise.then((db) => db.close()).catch(() => {
+        });
+        this.dbPromise = null;
+      }
+    };
+    this.onPageShow = () => {
+      if (this.isClosing) {
+        this.resumeSync();
+      }
+    };
+    this.onVisibilityChange = () => {
+      if (typeof document !== "undefined" && document.visibilityState === "visible" && Object.keys(this.listeners).length > 0) {
+        if (this.isClosing) {
+          this.resumeSync();
+        } else if (this.broadcastChannel) {
+          this.schedulePoll();
+        }
+      }
+    };
+    this.onFocus = () => {
+      if (!this.isClosing && this.broadcastChannel && !this.activePollPromise && Object.keys(this.listeners).length > 0) {
+        this.schedulePoll();
+      }
+    };
     this._workerInitializationPromise = this.initializeServiceWorkerMessaging().then(() => {
     }, () => {
     });
   }
   _openDb() {
     return __async(this, null, function* () {
-      if (this.db) {
-        return this.db;
+      if (this.dbPromise) {
+        return this.dbPromise;
       }
-      this.db = yield _openDatabase();
-      return this.db;
+      const dbPromise = _openDatabase();
+      this.dbPromise = dbPromise;
+      dbPromise.catch(() => {
+        if (this.dbPromise === dbPromise) {
+          this.dbPromise = null;
+        }
+      });
+      return dbPromise;
     });
   }
-  _withRetries(op) {
+  _withRetries(op, shouldContinue = () => true) {
     return __async(this, null, function* () {
       let numAttempts = 0;
       while (true) {
+        if (!shouldContinue()) {
+          return void 0;
+        }
+        let db;
+        let dbPromiseBeforeOp = null;
         try {
-          const db = yield this._openDb();
+          const openPromise = this._openDb();
+          dbPromiseBeforeOp = this.dbPromise;
+          db = yield openPromise;
+          if (!shouldContinue()) {
+            return void 0;
+          }
           return yield op(db);
         } catch (e) {
-          if (numAttempts++ > _TRANSACTION_RETRY_COUNT) {
-            throw e;
+          if (db) {
+            db.close();
+            if (dbPromiseBeforeOp && this.dbPromise === dbPromiseBeforeOp) {
+              this.dbPromise = null;
+            }
+          } else if (this.dbPromise && this.dbPromise === dbPromiseBeforeOp) {
+            const currentDbPromise = this.dbPromise;
+            this.dbPromise = null;
+            try {
+              const openedDb = yield currentDbPromise;
+              openedDb.close();
+            } catch {
+            }
           }
-          if (this.db) {
-            this.db.close();
-            this.db = void 0;
+          const isTimeout = e instanceof Error && e.message === DB_TIMEOUT_ERROR;
+          if (isTimeout || !shouldContinue() || numAttempts++ > _TRANSACTION_RETRY_COUNT) {
+            throw e;
           }
         }
       }
@@ -6285,86 +6799,174 @@ var IndexedDBLocalPersistence = class {
       }
     });
   }
-  _isAvailable() {
+  _probeAvailability() {
     return __async(this, null, function* () {
       try {
-        if (!indexedDB) {
-          return false;
+        if (typeof indexedDB === "undefined" || !indexedDB) {
+          return { available: false, timedOut: false };
         }
-        const db = yield _openDatabase();
-        yield _putObject(db, STORAGE_AVAILABLE_KEY, "1");
-        yield _deleteObject(db, STORAGE_AVAILABLE_KEY);
-        return true;
-      } catch {
+        yield this._withRetries((db) => __async(this, null, function* () {
+          yield _putObject(db, STORAGE_AVAILABLE_KEY, "1", _DB_PROBE_TIMEOUT_MS);
+          yield _deleteObject(db, STORAGE_AVAILABLE_KEY, _DB_PROBE_TIMEOUT_MS);
+        }));
+        return { available: true, timedOut: false };
+      } catch (e) {
+        return {
+          available: false,
+          timedOut: e instanceof Error && e.message === DB_TIMEOUT_ERROR
+        };
       }
-      return false;
+    });
+  }
+  _isAvailable() {
+    return __async(this, null, function* () {
+      const { available } = yield this._probeAvailability();
+      return available;
     });
   }
   _withPendingWrite(write) {
     return __async(this, null, function* () {
       this.pendingWrites++;
       try {
-        yield write();
+        return yield write();
       } finally {
         this.pendingWrites--;
+        if (this.pendingWrites === 0 && this.pollPendingAfterWrite) {
+          this.pollPendingAfterWrite = false;
+          if (!this.isClosing && Object.keys(this.listeners).length > 0) {
+            this.schedulePoll();
+          }
+        }
       }
     });
   }
   _set(key, value) {
     return __async(this, null, function* () {
-      return this._withPendingWrite(() => __async(this, null, function* () {
-        yield this._withRetries((db) => _putObject(db, key, value));
+      const outcome = yield this._withPendingWrite(() => __async(this, null, function* () {
+        const res = yield this._withRetries((db) => mutateObjectAndDetectChange(db, key, (store, existing) => ({
+          changed: hasValueChanged(existing, value),
+          request: store.put({
+            [DB_DATA_KEYPATH]: key,
+            value
+          })
+        })));
         this.localCache[key] = value;
-        return this.notifyServiceWorker(key);
+        return res;
       }));
+      if (outcome.changed) {
+        this.notifyBroadcastChannel(key);
+      }
+      return this.notifyServiceWorker(key);
+    });
+  }
+  _setIf(key, value, condition) {
+    return __async(this, null, function* () {
+      const outcome = yield this._withPendingWrite(() => __async(this, null, function* () {
+        const res = yield this._withRetries((db) => mutateObjectAndDetectChange(db, key, (store, existing) => {
+          const existingValue = existing?.value ?? null;
+          if (!condition(existingValue)) {
+            return { request: null, changed: false };
+          }
+          return {
+            changed: hasValueChanged(existing, value),
+            request: store.put({
+              [DB_DATA_KEYPATH]: key,
+              value
+            })
+          };
+        }));
+        this.localCache[key] = res.skipped ? res.existingValue : value;
+        return res;
+      }));
+      if (outcome.skipped) {
+        return { persisted: false, existingValue: outcome.existingValue };
+      }
+      if (outcome.changed) {
+        this.notifyBroadcastChannel(key);
+      }
+      yield this.notifyServiceWorker(key);
+      return { persisted: true };
     });
   }
   _get(key) {
     return __async(this, null, function* () {
-      const obj = yield this._withRetries((db) => getObject(db, key));
-      this.localCache[key] = obj;
-      return obj;
+      try {
+        const obj = yield this._withRetries((db) => getObject(db, key));
+        this.localCache[key] = obj;
+        return obj;
+      } catch (e) {
+        if (e instanceof Error && e.message === DB_TIMEOUT_ERROR && Object.prototype.hasOwnProperty.call(this.localCache, key)) {
+          return this.localCache[key];
+        }
+        throw e;
+      }
     });
   }
   _remove(key) {
     return __async(this, null, function* () {
-      return this._withPendingWrite(() => __async(this, null, function* () {
-        yield this._withRetries((db) => _deleteObject(db, key));
+      const outcome = yield this._withPendingWrite(() => __async(this, null, function* () {
+        const res = yield this._withRetries((db) => mutateObjectAndDetectChange(db, key, (store, existing) => ({
+          changed: existing !== void 0,
+          request: store.delete(key)
+        })));
         delete this.localCache[key];
-        return this.notifyServiceWorker(key);
+        return res;
       }));
+      if (outcome.changed) {
+        this.notifyBroadcastChannel(key);
+      }
+      return this.notifyServiceWorker(key);
     });
   }
   _poll() {
     return __async(this, null, function* () {
-      const result = yield this._withRetries((db) => {
-        const getAllRequest = getObjectStore(db, false).getAll();
-        return new DBPromise(getAllRequest).toPromise();
-      });
-      if (!result) {
+      if (this.isClosing) {
         return [];
       }
       if (this.pendingWrites !== 0) {
+        this.pollPendingAfterWrite = true;
         return [];
       }
-      const keys = [];
-      const keysInResult = /* @__PURE__ */ new Set();
-      if (result.length !== 0) {
-        for (const { fbase_key: key, value } of result) {
-          keysInResult.add(key);
-          if (JSON.stringify(this.localCache[key]) !== JSON.stringify(value)) {
-            this.notifyListeners(key, value);
-            keys.push(key);
+      const generation = this.pollGeneration;
+      try {
+        const result = yield this._withRetries((db) => {
+          const getAllRequest = getObjectStore(db, false).getAll();
+          return new DBPromise(getAllRequest).toPromise();
+        }, () => !this.isClosing && generation === this.pollGeneration);
+        if (this.isClosing || generation !== this.pollGeneration) {
+          return [];
+        }
+        if (!result) {
+          return [];
+        }
+        if (this.pendingWrites !== 0) {
+          this.pollPendingAfterWrite = true;
+          return [];
+        }
+        const keys = [];
+        const keysInResult = /* @__PURE__ */ new Set();
+        if (result.length !== 0) {
+          for (const { fbase_key: key, value } of result) {
+            keysInResult.add(key);
+            if (JSON.stringify(this.localCache[key]) !== JSON.stringify(value)) {
+              this.notifyListeners(key, value);
+              keys.push(key);
+            }
           }
         }
-      }
-      for (const localKey of Object.keys(this.localCache)) {
-        if (this.localCache[localKey] && !keysInResult.has(localKey)) {
-          this.notifyListeners(localKey, null);
-          keys.push(localKey);
+        for (const localKey of Object.keys(this.localCache)) {
+          if (this.localCache[localKey] && !keysInResult.has(localKey)) {
+            this.notifyListeners(localKey, null);
+            keys.push(localKey);
+          }
         }
+        return keys;
+      } catch (e) {
+        if (!this.isClosing && generation === this.pollGeneration) {
+          _logWarn(`Firebase Auth cross-tab polling failed with error: ${e}`);
+        }
+        return [];
       }
-      return keys;
     });
   }
   notifyListeners(key, newValue) {
@@ -6376,11 +6978,88 @@ var IndexedDBLocalPersistence = class {
       }
     }
   }
+  schedulePoll() {
+    if (this.isClosing || Object.keys(this.listeners).length === 0) {
+      return;
+    }
+    if (this.activePollPromise) {
+      this.pollQueued = true;
+      return;
+    }
+    this.activePollPromise = this._poll().then(() => {
+    }).finally(() => {
+      this.activePollPromise = null;
+      if (this.pollQueued && !this.isClosing && Object.keys(this.listeners).length > 0) {
+        this.pollQueued = false;
+        this.schedulePoll();
+      }
+    });
+  }
+  startBroadcastChannel() {
+    if (typeof BroadcastChannel !== "function") {
+      return false;
+    }
+    try {
+      const channel = new BroadcastChannel(_BROADCAST_CHANNEL_NAME);
+      channel.onmessage = (event) => {
+        const changedKey = event.data?.key;
+        if (typeof changedKey === "string" && !Object.prototype.hasOwnProperty.call(this.listeners, changedKey)) {
+          return;
+        }
+        this.schedulePoll();
+      };
+      this.broadcastChannel = channel;
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  stopBroadcastChannel() {
+    if (this.broadcastChannel) {
+      this.broadcastChannel.onmessage = null;
+      this.broadcastChannel.close();
+      this.broadcastChannel = null;
+    }
+  }
+  notifyBroadcastChannel(key) {
+    if (typeof BroadcastChannel !== "function") {
+      return;
+    }
+    try {
+      if (this.broadcastChannel) {
+        this.broadcastChannel.postMessage({ key });
+      } else {
+        const channel = new BroadcastChannel(_BROADCAST_CHANNEL_NAME);
+        try {
+          channel.postMessage({ key });
+        } finally {
+          channel.close();
+        }
+      }
+    } catch {
+    }
+  }
+  startSync() {
+    this.stopSync();
+    if (this.startBroadcastChannel()) {
+      return;
+    }
+    this.startPolling();
+  }
+  stopSync() {
+    this.pollGeneration++;
+    this.stopBroadcastChannel();
+    this.stopPolling();
+    this.pollQueued = false;
+    this.pollPendingAfterWrite = false;
+  }
   startPolling() {
     this.stopPolling();
-    this.pollTimer = setInterval(() => __async(this, null, function* () {
-      return this._poll();
-    }), _POLLING_INTERVAL_MS);
+    this.pollTimer = setInterval(() => {
+      if (!this.activePollPromise) {
+        this.schedulePoll();
+      }
+    }, _POLLING_INTERVAL_MS);
   }
   stopPolling() {
     if (this.pollTimer) {
@@ -6390,11 +7069,16 @@ var IndexedDBLocalPersistence = class {
   }
   _addListener(key, listener) {
     if (Object.keys(this.listeners).length === 0) {
-      this.startPolling();
+      this.isClosing = false;
+      this.startSync();
+      this.registerLifecycleListeners();
     }
     if (!this.listeners[key]) {
       this.listeners[key] = /* @__PURE__ */ new Set();
-      void this._get(key);
+      if (!(key in this.localCache)) {
+        void this._get(key).catch(() => {
+        });
+      }
     }
     this.listeners[key].add(listener);
   }
@@ -6406,7 +7090,8 @@ var IndexedDBLocalPersistence = class {
       }
     }
     if (Object.keys(this.listeners).length === 0) {
-      this.stopPolling();
+      this.stopSync();
+      this.unregisterLifecycleListeners();
     }
   }
 };
@@ -7183,6 +7868,7 @@ var AbstractPopupRedirectOperation = class {
     this.bypassAuthState = bypassAuthState;
     this.pendingPromise = null;
     this.eventManager = null;
+    this.isProcessingEvent = false;
     this.filter = Array.isArray(filter) ? filter : [filter];
   }
   execute() {
@@ -7190,7 +7876,13 @@ var AbstractPopupRedirectOperation = class {
       this.pendingPromise = { resolve, reject };
       try {
         this.eventManager = yield this.resolver._initialize(this.auth);
+        if (!this.pendingPromise) {
+          return;
+        }
         yield this.onExecution();
+        if (!this.pendingPromise) {
+          return;
+        }
         this.eventManager.registerConsumer(this);
       } catch (e) {
         this.reject(e);
@@ -7199,6 +7891,11 @@ var AbstractPopupRedirectOperation = class {
   }
   onAuthEvent(event) {
     return __async(this, null, function* () {
+      if (!this.pendingPromise || this.isProcessingEvent) {
+        return;
+      }
+      this.isProcessingEvent = true;
+      this.unregisterConsumer();
       const { urlResponse, sessionId, postBody, tenantId, error, type } = event;
       if (error) {
         this.reject(error);
@@ -7213,14 +7910,20 @@ var AbstractPopupRedirectOperation = class {
         user: this.user,
         bypassAuthState: this.bypassAuthState
       };
+      let cred;
       try {
-        this.resolve(yield this.getIdpTask(type)(params));
+        cred = yield this.getIdpTask(type)(params);
       } catch (e) {
         this.reject(e);
+        return;
       }
+      this.resolve(cred);
     });
   }
   onError(error) {
+    if (this.isProcessingEvent) {
+      return;
+    }
     this.reject(error);
   }
   getIdpTask(type) {
@@ -7243,19 +7946,31 @@ var AbstractPopupRedirectOperation = class {
     }
   }
   resolve(cred) {
-    debugAssert(this.pendingPromise, "Pending promise was never set");
-    this.pendingPromise.resolve(cred);
+    if (!this.pendingPromise) {
+      return;
+    }
+    const { resolve } = this.pendingPromise;
+    this.pendingPromise = null;
+    resolve(cred);
     this.unregisterAndCleanUp();
   }
   reject(error) {
-    debugAssert(this.pendingPromise, "Pending promise was never set");
-    this.pendingPromise.reject(error);
+    if (!this.pendingPromise) {
+      return;
+    }
+    const { reject } = this.pendingPromise;
+    this.pendingPromise = null;
+    reject(error);
     this.unregisterAndCleanUp();
   }
-  unregisterAndCleanUp() {
+  unregisterConsumer() {
     if (this.eventManager) {
       this.eventManager.unregisterConsumer(this);
+      this.eventManager = null;
     }
+  }
+  unregisterAndCleanUp() {
+    this.unregisterConsumer();
     this.pendingPromise = null;
     this.cleanUp();
   }
@@ -7308,6 +8023,7 @@ var PopupOperation = class _PopupOperation extends AbstractPopupRedirectOperatio
     this.provider = provider;
     this.authWindow = null;
     this.pollId = null;
+    this.pollStopped = false;
     if (_PopupOperation.currentPopupAction) {
       _PopupOperation.currentPopupAction.cancel();
     }
@@ -7336,6 +8052,11 @@ var PopupOperation = class _PopupOperation extends AbstractPopupRedirectOperatio
         // There's always one, see constructor
         eventId
       );
+      if (this.pollStopped) {
+        this.authWindow.close();
+        this.authWindow = null;
+        return;
+      }
       this.authWindow.associatedEvent = eventId;
       this.resolver._originValidation(this.auth).catch((e) => {
         this.reject(e);
@@ -7352,6 +8073,10 @@ var PopupOperation = class _PopupOperation extends AbstractPopupRedirectOperatio
       this.pollUserCancellation();
     });
   }
+  onAuthEvent(event) {
+    this.stopPolling();
+    return super.onAuthEvent(event);
+  }
   get eventId() {
     return this.authWindow?.associatedEvent || null;
   }
@@ -7366,26 +8091,38 @@ var PopupOperation = class _PopupOperation extends AbstractPopupRedirectOperatio
     if (this.authWindow) {
       this.authWindow.close();
     }
-    if (this.pollId) {
-      window.clearTimeout(this.pollId);
-    }
+    this.stopPolling();
     this.authWindow = null;
-    this.pollId = null;
-    _PopupOperation.currentPopupAction = null;
+    if (_PopupOperation.currentPopupAction === this) {
+      _PopupOperation.currentPopupAction = null;
+    }
+  }
+  stopPolling() {
+    this.pollStopped = true;
+    if (this.pollId !== null) {
+      window.clearTimeout(this.pollId);
+      this.pollId = null;
+    }
   }
   pollUserCancellation() {
     const poll = () => {
+      if (this.pollStopped) {
+        return;
+      }
       if (this.authWindow?.window?.closed) {
         this.pollId = window.setTimeout(
           () => {
             this.pollId = null;
+            if (this.pollStopped) {
+              return;
+            }
             this.reject(_createError(
               this.auth,
               "popup-closed-by-user"
               /* AuthErrorCode.POPUP_CLOSED_BY_USER */
             ));
           },
-          8e3
+          2e3
           /* _Timeout.AUTH_EVENT */
         );
         return;
@@ -8286,7 +9023,7 @@ function _isEmptyString(input) {
   return typeof input === "undefined" || input?.length === 0;
 }
 var name = "@firebase/auth";
-var version = "1.11.1";
+var version = "1.13.13";
 var AuthInterop = class {
   constructor(auth) {
     this.auth = auth;
@@ -8411,6 +9148,32 @@ function registerAuth(clientPlatform) {
   registerVersion(name, version, getVersionForPlatform(clientPlatform));
   registerVersion(name, version, "esm2020");
 }
+function getScriptParentElement() {
+  return document.getElementsByTagName("head")?.[0] ?? document;
+}
+function _loadJSInBrowser(url) {
+  return new Promise((resolve, reject) => {
+    const el = document.createElement("script");
+    try {
+      _setTrustedScriptSrc(el, url);
+    } catch (e) {
+      reject(e);
+      return;
+    }
+    el.onload = resolve;
+    el.onerror = (e) => {
+      const error = _createError(
+        "internal-error"
+        /* AuthErrorCode.INTERNAL_ERROR */
+      );
+      error.customData = e;
+      reject(error);
+    };
+    el.type = "text/javascript";
+    el.charset = "UTF-8";
+    getScriptParentElement().appendChild(el);
+  });
+}
 var DEFAULT_ID_TOKEN_MAX_AGE = 5 * 60;
 var authIdTokenMaxAge = getExperimentalSetting("authIdTokenMaxAge") || DEFAULT_ID_TOKEN_MAX_AGE;
 var lastPostedIdToken = null;
@@ -8460,28 +9223,8 @@ function getAuth(app = getApp()) {
   }
   return auth;
 }
-function getScriptParentElement() {
-  return document.getElementsByTagName("head")?.[0] ?? document;
-}
 _setExternalJSProvider({
-  loadJS(url) {
-    return new Promise((resolve, reject) => {
-      const el = document.createElement("script");
-      el.setAttribute("src", url);
-      el.onload = resolve;
-      el.onerror = (e) => {
-        const error = _createError(
-          "internal-error"
-          /* AuthErrorCode.INTERNAL_ERROR */
-        );
-        error.customData = e;
-        reject(error);
-      };
-      el.type = "text/javascript";
-      el.charset = "UTF-8";
-      getScriptParentElement().appendChild(el);
-    });
-  },
+  loadJS: _loadJSInBrowser,
   gapiScript: "https://apis.google.com/js/api.js",
   recaptchaV2Script: "https://www.google.com/recaptcha/api.js",
   recaptchaEnterpriseScript: "https://www.google.com/recaptcha/enterprise.js?render="
@@ -8579,7 +9322,7 @@ export {
 };
 /*! Bundled license information:
 
-@firebase/auth/dist/esm/index-1970027f.js:
+@firebase/auth/dist/esm/index-C5ZymWcx.js:
   (**
    * @license
    * Copyright 2021 Google LLC
@@ -8629,7 +9372,7 @@ export {
    * limitations under the License.
    *)
 
-@firebase/auth/dist/esm/index-1970027f.js:
+@firebase/auth/dist/esm/index-C5ZymWcx.js:
   (**
    * @license
    * Copyright 2020 Google LLC
@@ -8743,7 +9486,7 @@ export {
    * limitations under the License.
    *)
 
-@firebase/auth/dist/esm/index-1970027f.js:
+@firebase/auth/dist/esm/index-C5ZymWcx.js:
   (**
    * @license
    * Copyright 2020 Google LLC
@@ -8779,6 +9522,22 @@ export {
   (**
    * @license
    * Copyright 2021 Google LLC
+   *
+   * Licensed under the Apache License, Version 2.0 (the "License");
+   * you may not use this file except in compliance with the License.
+   * You may obtain a copy of the License at
+   *
+   *   http://www.apache.org/licenses/LICENSE-2.0
+   *
+   * Unless required by applicable law or agreed to in writing, software
+   * distributed under the License is distributed on an "AS IS" BASIS,
+   * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+   * See the License for the specific language governing permissions and
+   * limitations under the License.
+   *)
+  (**
+   * @license
+   * Copyright 2026 Google LLC
    *
    * Licensed under the Apache License, Version 2.0 (the "License");
    * you may not use this file except in compliance with the License.

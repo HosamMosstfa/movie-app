@@ -1,150 +1,186 @@
 import { Injectable } from '@angular/core';
-import { initializeApp } from "firebase/app";
-import { 
-  getAuth,
-  createUserWithEmailAndPassword,
-  signInWithEmailAndPassword,
-  sendEmailVerification,
-  sendPasswordResetEmail
-} from "firebase/auth";
-import { ref, get, set, getDatabase, update } from "firebase/database";
+import type { Auth, User } from 'firebase/auth';
+import type { Database } from 'firebase/database';
+import { BehaviorSubject, Observable } from 'rxjs';
+import { environment } from '../../environments/environment';
+import { IWishlistMovie } from '../models/wishlist-movie';
+import { TranslationKey } from './translations';
 
-const firebaseConfig = {
-  apiKey: "AIzaSyBExxcbQeJMDtQ5O9zi8NsxVk0Z8kczPdA",
-  authDomain: "movie-app-c1cd5.firebaseapp.com",
-  databaseURL: "https://movie-app-c1cd5-default-rtdb.firebaseio.com",
-  projectId: "movie-app-c1cd5",
-  storageBucket: "movie-app-c1cd5.firebasestorage.app",
-  messagingSenderId: "269307264355",
-  appId: "1:269307264355:web:fb5a39eb04cbb39048e756",
-  measurementId: "G-0B0Z0X5L0J"
-};
+interface FirebaseModules {
+  auth: Auth;
+  database: Database;
+  authApi: typeof import('firebase/auth');
+  databaseApi: typeof import('firebase/database');
+}
 
-const app = initializeApp(firebaseConfig);
-const auth = getAuth(app);
-const database = getDatabase(app);
+export function authErrorMessage(error: unknown, t?: (key: TranslationKey) => string): string {
+  const code = (error as { code?: string } | null)?.code ?? '';
+  const key: TranslationKey =
+    code === 'auth/email-already-in-use' ? 'authEmailInUse'
+    : code === 'auth/invalid-email' ? 'authInvalidEmail'
+    : code === 'auth/weak-password' ? 'authWeakPassword'
+    : code === 'auth/invalid-credential' || code === 'auth/wrong-password' || code === 'auth/user-not-found' ? 'authInvalidCredential'
+    : code === 'auth/too-many-requests' ? 'authTooMany'
+    : code === 'auth/network-request-failed' ? 'authNetwork'
+    : 'authGeneric';
+  return t ? t(key) : key;
+}
 
 @Injectable({
   providedIn: 'root',
 })
 export class Firebase {
+  private modulesPromise: Promise<FirebaseModules> | null = null;
+  private authStateSubject = new BehaviorSubject<User | null | undefined>(undefined);
+  private listeningToAuth = false;
 
-  //! --------------- Register User
-  async registerUser(username: string, email: string, password: string): Promise<boolean> {
-    try {
-      const userCredential = await createUserWithEmailAndPassword(auth, email, password);
-      const userId = userCredential.user.uid;
-      await sendEmailVerification(userCredential.user);
-      await set(ref(database, "users/" + userId), {
-        email,
-        name: username,
-        emailVerified: false,
+  readonly authState$: Observable<User | null | undefined> = this.authStateSubject.asObservable();
+
+  // The SDK is loaded on first use so it stays out of the initial bundle.
+  private load(): Promise<FirebaseModules> {
+    if (!this.modulesPromise) {
+      this.modulesPromise = (async () => {
+        const [{ initializeApp }, authApi, databaseApi] = await Promise.all([
+          import('firebase/app'),
+          import('firebase/auth'),
+          import('firebase/database'),
+        ]);
+        const app = initializeApp(environment.firebase);
+        return {
+          auth: authApi.getAuth(app),
+          database: databaseApi.getDatabase(app),
+          authApi,
+          databaseApi,
+        };
+      })();
+    }
+    return this.modulesPromise;
+  }
+
+  private async startAuthListener(): Promise<void> {
+    if (this.listeningToAuth) {
+      return;
+    }
+    this.listeningToAuth = true;
+    const { auth, authApi } = await this.load();
+    authApi.onAuthStateChanged(auth, (user) => this.authStateSubject.next(user));
+  }
+
+  async waitForAuthReady(): Promise<User | null> {
+    const known = this.authStateSubject.getValue();
+    if (known !== undefined) {
+      return known;
+    }
+    const { auth, authApi } = await this.load();
+    return new Promise((resolve) => {
+      const unsubscribe = authApi.onAuthStateChanged(auth, (user) => {
+        unsubscribe();
+        this.authStateSubject.next(user);
+        resolve(user);
       });
-
-      return true;
-    } catch (error) {
-      console.log(error);
-      return false;
-    }
+    });
   }
 
-  //! ----------- Login User
-  async loginUser(email: string, password: string): Promise<any> {
+  watchAuthState(): Observable<User | null | undefined> {
+    void this.startAuthListener();
+    return this.authState$;
+  }
+
+  async registerUser(username: string, email: string, password: string): Promise<void> {
+    const { auth, database, authApi, databaseApi } = await this.load();
+    const { user } = await authApi.createUserWithEmailAndPassword(auth, email, password);
+
+    if (username.trim()) {
+      await authApi.updateProfile(user, { displayName: username.trim() });
+    }
+
+    await authApi.sendEmailVerification(user);
+    await databaseApi.set(databaseApi.ref(database, `users/${user.uid}`), {
+      email,
+      name: username.trim(),
+      emailVerified: false,
+    });
+
+    // Registration signs the new user in automatically; sign back out so
+    // they return through the normal verified login flow.
+    await authApi.signOut(auth);
+  }
+
+  async loginUser(email: string, password: string): Promise<User | 'NotVerified'> {
+    const { auth, database, authApi, databaseApi } = await this.load();
+    const { user } = await authApi.signInWithEmailAndPassword(auth, email, password);
+
+    await user.reload();
+
+    if (!user.emailVerified) {
+      return 'NotVerified';
+    }
+
     try {
-      const userCredential = await signInWithEmailAndPassword(auth, email, password);
-      const user = userCredential.user;
-
-      await user.reload();
-
-      const userRef = ref(database, 'users/' + user.uid);
-      const snapshot = await get(userRef);
-
+      const userRef = databaseApi.ref(database, `users/${user.uid}`);
+      const snapshot = await databaseApi.get(userRef);
       if (snapshot.exists()) {
-        if (!user.emailVerified) {
-          return "NotVerified";
-        } else {
-          await update(userRef, { emailVerified: true });
-        }
+        await databaseApi.update(userRef, { emailVerified: true });
       }
-
-      return user;
-    } catch (error) {
-      console.log(error);
-      return null;
+    } catch {
+      // The flag in the database is only informational; login still counts.
     }
+
+    return user;
   }
 
-  //! ----------- Send Verification Email
+  async logoutUser(): Promise<void> {
+    const { auth, authApi } = await this.load();
+    await authApi.signOut(auth);
+  }
+
   async sendVerificationEmail(): Promise<void> {
-    if (!auth.currentUser) return;
-    return await sendEmailVerification(auth.currentUser);
+    const { auth, authApi } = await this.load();
+    if (!auth.currentUser) {
+      throw new Error('No signed-in user to verify.');
+    }
+    await authApi.sendEmailVerification(auth.currentUser);
   }
 
-  //! ----------- Send Password Reset Email
   async sendPasswordReset(email: string): Promise<void> {
-    return await sendPasswordResetEmail(auth, email);
+    const { auth, authApi } = await this.load();
+    await authApi.sendPasswordResetEmail(auth, email);
   }
 
-  //! ----------- Get User Wishlist from Firebase
-  async getUserWishlist(userId: string): Promise<any[]> {
+  async getUserWishlist(userId: string): Promise<IWishlistMovie[]> {
+    const { database, databaseApi } = await this.load();
+    const snapshot = await databaseApi.get(databaseApi.ref(database, `users/${userId}/wishlist`));
+
+    if (!snapshot.exists()) {
+      return [];
+    }
+    const data: unknown = snapshot.val();
+    const items = Array.isArray(data) ? data : Object.values(data as Record<string, unknown>);
+    return items.filter(isWishlistMovie);
+  }
+
+  async saveUserWishlist(userId: string, wishlist: IWishlistMovie[]): Promise<boolean> {
     try {
-      const wishlistRef = ref(database, `users/${userId}/wishlist`);
-      const snapshot = await get(wishlistRef);
-      
-      if (snapshot.exists()) {
-        const wishlistData = snapshot.val();
-        // Convert object to array if it's an object
-        if (typeof wishlistData === 'object' && !Array.isArray(wishlistData)) {
-          return Object.values(wishlistData);
-        }
-        return wishlistData || [];
+      const { database, databaseApi } = await this.load();
+      const wishlistObj: Record<string, IWishlistMovie> = {};
+      for (const movie of wishlist) {
+        wishlistObj[String(movie.id)] = movie;
       }
-      return [];
-    } catch (error) {
-      console.log('Error getting wishlist:', error);
-      return [];
-    }
-  }
-
-  //! ----------- Save Wishlist to Firebase
-  async saveUserWishlist(userId: string, wishlist: any[]): Promise<boolean> {
-    try {
-      const wishlistRef = ref(database, `users/${userId}/wishlist`);
-      // Convert array to object with movie IDs as keys for better Firebase structure
-      const wishlistObj = wishlist.reduce((acc: any, movie: any) => {
-        acc[movie.id] = movie;
-        return acc;
-      }, {});
-      
-      await set(wishlistRef, Object.keys(wishlistObj).length > 0 ? wishlistObj : null);
+      await databaseApi.set(
+        databaseApi.ref(database, `users/${userId}/wishlist`),
+        Object.keys(wishlistObj).length > 0 ? wishlistObj : null,
+      );
       return true;
-    } catch (error) {
-      console.log('Error saving wishlist:', error);
+    } catch {
       return false;
     }
   }
+}
 
-  //! ----------- Add Movie to Wishlist in Firebase
-  async addMovieToWishlist(userId: string, movie: any): Promise<boolean> {
-    try {
-      const movieRef = ref(database, `users/${userId}/wishlist/${movie.id}`);
-      await set(movieRef, movie);
-      return true;
-    } catch (error) {
-      console.log('Error adding movie to wishlist:', error);
-      return false;
-    }
+function isWishlistMovie(value: unknown): value is IWishlistMovie {
+  if (typeof value !== 'object' || value === null) {
+    return false;
   }
-
-  //! ----------- Remove Movie from Wishlist in Firebase
-  async removeMovieFromWishlist(userId: string, movieId: number): Promise<boolean> {
-    try {
-      const movieRef = ref(database, `users/${userId}/wishlist/${movieId}`);
-      await set(movieRef, null);
-      return true;
-    } catch (error) {
-      console.log('Error removing movie from wishlist:', error);
-      return false;
-    }
-  }
+  const movie = value as Partial<IWishlistMovie>;
+  return typeof movie.id === 'number' && typeof movie.title === 'string';
 }

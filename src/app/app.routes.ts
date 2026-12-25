@@ -1,19 +1,40 @@
 import { Routes } from '@angular/router';
-import { HomePage } from './components/home-page/home-page';
-import { WatchListPage } from './components/watch-list-page/watch-list-page';
-import { DetailsPage } from './components/details-page/details-page';
-import { LoginPage } from './components/login-page/login-page';
-import { RegisterPage } from './components/register-page/register-page';
-import { SettingPage } from './components/setting-page/setting-page';
-import { NotFound } from './components/not-found/not-found';
+import { authGuard } from './guards/auth.guard';
 
 export const routes: Routes = [
-{ path: '', redirectTo: 'home', pathMatch: 'full' },
-{ path: 'home', component: HomePage ,'title':'Home' },
-{ path: 'wishlist', component:WatchListPage ,'title':'Watch List' },
-{ path: 'details/:id', component: DetailsPage ,'title':'Details' },
-{ path: 'login', component: LoginPage ,'title':'Login' },
-{ path: 'register', component: RegisterPage ,'title':'Register' },
-{ path: 'setting', component: SettingPage ,'title':'Setting' },
-{ path: '**', component: NotFound ,'title':'Error' }
+  { path: '', redirectTo: 'home', pathMatch: 'full' },
+  {
+    path: 'home',
+    loadComponent: () => import('./components/home-page/home-page').then((m) => m.HomePage),
+  },
+  {
+    path: 'wishlist',
+    canActivate: [authGuard],
+    loadComponent: () =>
+      import('./components/watch-list-page/watch-list-page').then((m) => m.WatchListPage),
+  },
+  {
+    path: 'details/:id',
+    loadComponent: () =>
+      import('./components/details-page/details-page').then((m) => m.DetailsPage),
+  },
+  {
+    path: 'login',
+    loadComponent: () => import('./components/login-page/login-page').then((m) => m.LoginPage),
+  },
+  {
+    path: 'register',
+    loadComponent: () =>
+      import('./components/register-page/register-page').then((m) => m.RegisterPage),
+  },
+  {
+    path: 'setting',
+    canActivate: [authGuard],
+    loadComponent: () =>
+      import('./components/setting-page/setting-page').then((m) => m.SettingPage),
+  },
+  {
+    path: '**',
+    loadComponent: () => import('./components/not-found/not-found').then((m) => m.NotFound),
+  },
 ];

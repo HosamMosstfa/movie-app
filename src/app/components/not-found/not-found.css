@@ -1,0 +1,16 @@
+.not-found {
+  margin-top: 40px;
+}
+
+.state .not-found-code {
+  margin: 0 0 6px;
+  font-size: clamp(3.4rem, 10vw, 5rem);
+  font-weight: 850;
+  line-height: 1;
+  letter-spacing: 0.04em;
+  color: var(--line-strong);
+}
+
+.not-found h1 {
+  font-size: 1.7rem;
+}

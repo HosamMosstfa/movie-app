@@ -1,58 +1,38 @@
-import { Injectable } from '@angular/core';
+import { Injectable, signal } from '@angular/core';
 import { BehaviorSubject, Observable } from 'rxjs';
 
-@Injectable({
-  providedIn: 'root',
-})
+@Injectable({ providedIn: 'root' })
 export class ThemeService {
-  private darkModeSubject = new BehaviorSubject<boolean>(this.isDarkMode());
-  public darkMode$: Observable<boolean> = this.darkModeSubject.asObservable();
+  private readonly initial = this.readSavedTheme();
+  private readonly darkModeSubject = new BehaviorSubject<boolean>(this.initial);
+  readonly darkMode$: Observable<boolean> = this.darkModeSubject.asObservable();
+  readonly isDark = signal<boolean>(this.initial);
 
-  constructor() {
-    this.applyTheme(this.isDarkMode());
-  }
+  constructor() { this.applyTheme(this.initial); }
 
-  /**
-   * Check if dark mode is enabled
-   */
-  isDarkMode(): boolean {
-    const saved = localStorage.getItem('darkMode');
-    if (saved !== null) {
-      return saved === 'true';
-    }
-    // Default based on system preference
-    return window.matchMedia('(prefers-color-scheme: dark)').matches;
-  }
-
-  /**
-   * Toggle dark mode
-   */
-  toggleDarkMode(): void {
-    const isDark = !this.isDarkMode();
-    localStorage.setItem('darkMode', isDark.toString());
+  isDarkMode(): boolean { return this.isDark(); }
+  toggleDarkMode(): void { this.setDarkMode(!this.isDark()); }
+  setDarkMode(isDark: boolean): void {
+    try { localStorage.setItem('darkMode', isDark.toString()); } catch { /* session only */ }
+    this.isDark.set(isDark);
     this.darkModeSubject.next(isDark);
     this.applyTheme(isDark);
   }
+  getCurrentTheme(): 'light' | 'dark' { return this.isDark() ? 'dark' : 'light'; }
 
-  /**
-   * Apply theme to document
-   */
-  private applyTheme(isDark: boolean): void {
-    if (isDark) {
-      document.documentElement.setAttribute('data-theme', 'dark');
-      document.body.style.backgroundColor = '#1a1a1a';
-      document.body.style.color = '#f0f0f0';
-    } else {
-      document.documentElement.removeAttribute('data-theme');
-      document.body.style.backgroundColor = '#ffffff';
-      document.body.style.color = '#000000';
-    }
+  private readSavedTheme(): boolean {
+    try {
+      const saved = localStorage.getItem('darkMode');
+      if (saved !== null) return saved === 'true';
+    } catch { /* use system preference */ }
+    return typeof window !== 'undefined' && window.matchMedia('(prefers-color-scheme: dark)').matches;
   }
-
-  /**
-   * Get current theme
-   */
-  getCurrentTheme(): 'light' | 'dark' {
-    return this.isDarkMode() ? 'dark' : 'light';
+  private applyTheme(isDark: boolean): void {
+    if (typeof document === 'undefined') return;
+    const theme = isDark ? 'dark' : 'light';
+    document.documentElement.setAttribute('data-theme', theme);
+    document.documentElement.setAttribute('data-bs-theme', theme);
+    document.documentElement.style.colorScheme = theme;
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', isDark ? '#121110' : '#f6f2ea');
   }
 }

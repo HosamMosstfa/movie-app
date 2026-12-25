@@ -1,0 +1,119 @@
+.settings-page {
+  max-width: 820px;
+}
+
+.settings-page h1 {
+  margin: 0 0 6px;
+  font-size: 2rem;
+}
+
+.settings-subtitle {
+  margin: 0 0 28px;
+}
+
+.settings-card {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  padding: 24px;
+  margin-bottom: 18px;
+}
+
+.card-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.card-head h2 {
+  margin: 0;
+  font-size: 1.2rem;
+}
+
+.card-icon {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 19px;
+}
+
+.card-text {
+  margin: 0 0 16px;
+  max-width: 62ch;
+}
+
+.account-details {
+  margin: 0 0 20px;
+}
+
+.account-details > div {
+  display: grid;
+  grid-template-columns: 140px 1fr;
+  gap: 16px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.account-details > div:last-child {
+  border-bottom: 0;
+}
+
+.account-details dt {
+  color: var(--muted);
+  font-weight: 650;
+}
+
+.account-details dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.email-value {
+  unicode-bidi: plaintext;
+}
+
+.wishlist-value {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 18px;
+}
+
+.wishlist-value .text-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.segmented button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+@media (max-width: 560px) {
+  .settings-card {
+    padding: 20px 18px;
+  }
+
+  .account-details > div {
+    grid-template-columns: 1fr;
+    gap: 2px;
+  }
+
+  .segmented {
+    display: flex;
+    width: 100%;
+  }
+
+  .segmented button {
+    flex: 1;
+    justify-content: center;
+  }
+}

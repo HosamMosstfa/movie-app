@@ -1,1 +1,9 @@
 node_modules/
+.angular/
+dist/
+out-tsc/
+**/*.map
+
+# Local keys and generated dumps
+src/environments/environment.ts
+repomix-output.xml
